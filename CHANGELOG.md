@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to `botmaker-remote-claude` (until 2026-11-27 `botmaker-remote-server`).
+All notable changes to `pocketclaude` (until 2026-11-27 `botmaker-remote-server`, then `botmaker-remote-claude`).
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this module uses
 [semantic versioning](https://semver.org/). `sluice release` refuses to cut a version with no section here.
@@ -37,8 +37,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
-- **Renamed `botmaker-remote-server` → `botmaker-remote-claude`**: the repository, Maven artifact, jar, rpm/deb,
-  `botmaker-remote-claude` command and package repository. The rpm/deb `replaces`/`provides`/`conflicts` the old
+- **Renamed to `pocketclaude`** (from `botmaker-remote-server`, then `botmaker-remote-claude`): the repository,
+  Maven artifact, jar, rpm/deb, `pocketclaude` command and package repository. The rpm/deb
+  `replaces`/`provides`/`conflicts` both old names, so `dnf`/`apt` swap it; re-add the `.repo` file from the new
+  address (`pocketclaude.repo`).
+- **Renamed `botmaker-remote-server` → `botmaker-remote-claude`** (earlier, same day): see the entry above.
+  The rpm/deb `replaces`/`provides`/`conflicts` the old
   package, so `dnf`/`apt` swap it. The systemd unit (`botmaker-remote`), the `botmaker-remote-hook` command and
   `~/.config/botmaker/remote/` keep their names, so a paired phone and an enabled unit keep working after the
   upgrade (restart the unit: `systemctl --user restart botmaker-remote`).

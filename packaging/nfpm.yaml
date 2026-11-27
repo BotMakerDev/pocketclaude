@@ -1,4 +1,4 @@
-# One description, two packages: botmaker-remote-claude.rpm and .deb.
+# One description, two packages: pocketclaude.rpm and .deb.
 #
 # WHY nfpm AND NOT jpackage, which botmaker-studio uses: jpackage bundles a Java runtime and generates a
 # launcher, a desktop entry, an icon and MIME registration around an app-image. This is a headless server —
@@ -23,7 +23,7 @@
 # header signature, apt trusts a signed index. Both facts are botmaker-cli's, discovered by its v0.0.3
 # refusing to install; the same secrets and the same empty-key tolerance are used here.
 
-name: botmaker-remote-claude
+name: pocketclaude
 arch: all
 platform: linux
 version: ${BOTMAKER_VERSION}
@@ -36,24 +36,27 @@ description: |
   One tmux window per Claude account, as PTYs over WebSocket, behind a pairing token.
   Pairs with the botmaker-remote app.
 vendor: BotMaker
-homepage: https://github.com/BotMakerDev/botmaker-remote-claude
+homepage: https://github.com/BotMakerDev/pocketclaude
 license: PolyForm-Noncommercial-1.0.0
 
 # The program was botmaker-remote-server until 2026-11-27 (renamed: it serves Claude Code, not a generic
 # terminal). The same files, so a dnf/apt upgrade must swap one package for the other, not install both.
 replaces:
+  - botmaker-remote-claude
   - botmaker-remote-server
 provides:
+  - botmaker-remote-claude
   - botmaker-remote-server
 conflicts:
+  - botmaker-remote-claude
   - botmaker-remote-server
 
 contents:
-  - src: target/botmaker-remote-claude-all.jar
-    dst: /usr/share/botmaker/botmaker-remote-claude-all.jar
+  - src: target/pocketclaude-all.jar
+    dst: /usr/share/botmaker/pocketclaude-all.jar
 
-  - src: packaging/botmaker-remote-claude
-    dst: /usr/bin/botmaker-remote-claude
+  - src: packaging/pocketclaude
+    dst: /usr/bin/pocketclaude
     file_info:
       mode: 0755
 
@@ -73,11 +76,11 @@ contents:
     dst: /usr/lib/systemd/user/botmaker-remote.service
 
   - src: README.md
-    dst: /usr/share/doc/botmaker-remote-claude/README.md
+    dst: /usr/share/doc/pocketclaude/README.md
   - src: CHANGELOG.md
-    dst: /usr/share/doc/botmaker-remote-claude/CHANGELOG.md
+    dst: /usr/share/doc/pocketclaude/CHANGELOG.md
   - src: LICENSE
-    dst: /usr/share/doc/botmaker-remote-claude/LICENSE
+    dst: /usr/share/doc/pocketclaude/LICENSE
 
 rpm:
   signature:

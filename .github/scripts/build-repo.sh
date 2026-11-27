@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the static dnf + apt repository published to GitHub Pages, out of the .rpm/.deb this release just
-# produced. Users then get `sudo dnf install botmaker-remote-claude`, and every later version arrives with
+# produced. Users then get `sudo dnf install pocketclaude`, and every later version arrives with
 # the rest of their system updates.
 #
 #   build-repo.sh <artifacts-dir> <site-dir> <tag>
@@ -28,8 +28,8 @@ ARTIFACTS="${1:?usage: build-repo.sh <artifacts-dir> <site-dir> <tag>}"
 SITE="${2:?usage: build-repo.sh <artifacts-dir> <site-dir> <tag>}"
 TAG="${3:?usage: build-repo.sh <artifacts-dir> <site-dir> <tag>}"
 
-PACKAGE=botmaker-remote-claude
-REPO_SLUG="${GITHUB_REPOSITORY:-BotMakerDev/botmaker-remote-claude}"
+PACKAGE=pocketclaude
+REPO_SLUG="${GITHUB_REPOSITORY:-BotMakerDev/pocketclaude}"
 # Pages serves <owner>.github.io/<repo>, lowercased.
 PAGES_URL="${PAGES_URL:-https://$(echo "${REPO_SLUG%%/*}" | tr '[:upper:]' '[:lower:]').github.io/${REPO_SLUG##*/}}"
 

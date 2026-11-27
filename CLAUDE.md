@@ -1,4 +1,4 @@
-# CLAUDE.md — botmaker-remote-claude
+# CLAUDE.md — pocketclaude
 
 Guidance for Claude Code working in this module. The umbrella's `CLAUDE.md` is the map; this is what is
 true here.
@@ -10,11 +10,11 @@ The server half of the phone app `botmaker-remote`: one executable jar that serv
 Tailscale address. `README.md` is the operator's document and lists the routes; this file is the rules.
 
 **A program, not a library.** Nothing resolves it as a dependency, JitPack never builds it, and the GitHub
-Release's three assets — `botmaker-remote-claude-all.jar`, `.rpm`, `.deb`, all unversioned names — are the
+Release's three assets — `pocketclaude-all.jar`, `.rpm`, `.deb`, all unversioned names — are the
 artifact. It depends on nothing of ours: Javalin, pty4j, Jackson, ZXing. Reactor position after
-`botmaker-cli`; released with `sluice release --remote-claude <version>` from the umbrella. **Renamed from
-`botmaker-remote-server` on 2026-11-27** (the user's call; it serves Claude Code, not any terminal): the package
-`replaces`/`provides`/`conflicts` the old name so dnf/apt swap it, the systemd unit and `~/.config/botmaker/remote/`
+`botmaker-cli`; released with `sluice release --pocketclaude <version>` from the umbrella. **Renamed from
+`botmaker-remote-server` (to `botmaker-remote-claude`, then `pocketclaude`) on 2026-11-27** (the user's call; it
+serves Claude Code, not any terminal): the package `replaces`/`provides`/`conflicts` both old names so dnf/apt swap it, the systemd unit and `~/.config/botmaker/remote/`
 keep their names, and the Java package stays `com.botmaker.remote`.
 
 **Packaged with nfpm, not jpackage** (`packaging/nfpm.yaml`) — `botmaker-cli`'s argument, and its rpm
@@ -31,7 +31,7 @@ add signing, change nothing else; if you keep it unsigned, keep the notice. **`d
 procedure** — the same key `botmaker-cli` already publishes, set by the maintainer from their own keyring;
 no assistant session ever reads a secret value, and none of the workflow changes when they appear.
 
-**The unit names the command, never a jar.** `packaging/botmaker-remote-claude` resolves the jar
+**The unit names the command, never a jar.** `packaging/pocketclaude` resolves the jar
 (`$BOTMAKER_REMOTE_JAR` → `~/.local/lib/botmaker/` → `/usr/share/botmaker/`), so the package and
 `tools/install.sh` share **one** `botmaker-remote.service` — a second copy of a unit is two descriptions of
 one service. It is a **user** unit and the package enables nothing: this program hands out a shell and runs
@@ -88,7 +88,7 @@ one service. It is a **user** unit and the package enables nothing: this program
 
 ```bash
 mvn verify                                   # here
-java -jar "$(ls -1t target/botmaker-remote-claude-*-all.jar | head -1)" --port 7799 --token-file /tmp/t --quiet
+java -jar "$(ls -1t target/pocketclaude-*-all.jar | head -1)" --port 7799 --token-file /tmp/t --quiet
 ```
 
 Pins: `maven-compiler-plugin` 3.11.0, `maven-shade-plugin` 3.5.1 — the same set as the rest of the

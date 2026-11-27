@@ -10,7 +10,7 @@
       module's: -SNAPSHOT on main, the release version on a tag (umbrella docs/refactor/43-real-versions.md).
     -->
     <groupId>com.github.BotMakerDev</groupId>
-    <artifactId>botmaker-remote-claude</artifactId>
+    <artifactId>pocketclaude</artifactId>
     <version>0.4.1-SNAPSHOT</version>
     <licenses>
         <license>
@@ -116,7 +116,7 @@
                                         implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
                                     <mainClass>com.botmaker.remote.RemoteServer</mainClass>
                                     <manifestEntries>
-                                        <Implementation-Title>botmaker-remote-claude</Implementation-Title>
+                                        <Implementation-Title>pocketclaude</Implementation-Title>
                                         <Implementation-Version>${botmaker.remote.version}</Implementation-Version>
                                         <!-- pty4j loads its natives through JNA; without this a JDK 24+
                                              prints four WARNING lines on the first attach. -->

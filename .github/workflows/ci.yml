@@ -37,7 +37,7 @@ jobs:
       - name: The executable jar starts and refuses to bind the world
         run: |
           set +e
-          out=$(java -jar target/botmaker-remote-claude-*-all.jar 2>&1)
+          out=$(java -jar target/pocketclaude-*-all.jar 2>&1)
           code=$?
           set -e
           echo "$out"
@@ -66,13 +66,13 @@ jobs:
       - name: Build the executable jar
         run: |
           mvn -B package -DskipTests "-Dbotmaker.remote.version=${GITHUB_REF_NAME#v}"
-          shaded=$(ls -1 target/botmaker-remote-claude-*-all.jar 2>/dev/null | head -1)
+          shaded=$(ls -1 target/pocketclaude-*-all.jar 2>/dev/null | head -1)
           if [ -z "$shaded" ]; then
-            echo "::error::no target/botmaker-remote-claude-*-all.jar was produced — maven-shade-plugin attached nothing." >&2
+            echo "::error::no target/pocketclaude-*-all.jar was produced — maven-shade-plugin attached nothing." >&2
             ls -la target >&2
             exit 1
           fi
-          mv "$shaded" target/botmaker-remote-claude-all.jar
+          mv "$shaded" target/pocketclaude-all.jar
 
       # rpm + deb from ONE description, with a single Go binary rather than rpmbuild (absent from
       # ubuntu-latest), fakeroot, a .spec and a debian/ directory. See packaging/nfpm.yaml for why not
@@ -100,10 +100,10 @@ jobs:
           else
             echo "::warning::GPG_PRIVATE_KEY is unset — building an rpm that dnf will refuse under gpgcheck=1."
           fi
-          /tmp/nfpm package -f packaging/nfpm.yaml -p rpm -t target/botmaker-remote-claude.rpm
-          /tmp/nfpm package -f packaging/nfpm.yaml -p deb -t target/botmaker-remote-claude.deb
+          /tmp/nfpm package -f packaging/nfpm.yaml -p rpm -t target/pocketclaude.rpm
+          /tmp/nfpm package -f packaging/nfpm.yaml -p deb -t target/pocketclaude.deb
           rm -f "${RUNNER_TEMP}/botmaker-signing.asc"
-          ls -la target/botmaker-remote-claude.rpm target/botmaker-remote-claude.deb
+          ls -la target/pocketclaude.rpm target/pocketclaude.deb
 
       # The packages are what the dnf/apt repositories are built from, on a different runner.
       - name: Upload the packages
@@ -111,8 +111,8 @@ jobs:
         with:
           name: linux-packages
           path: |
-            target/botmaker-remote-claude.rpm
-            target/botmaker-remote-claude.deb
+            target/pocketclaude.rpm
+            target/pocketclaude.deb
           if-no-files-found: error
 
       # The SAME script the umbrella's release gate reads (ChangelogGate): one extractor, two readers.
@@ -131,7 +131,7 @@ jobs:
         env:
           JRELEASER_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # The dnf/apt repositories on GitHub Pages, so `sudo dnf install botmaker-remote-claude` works and later
+  # The dnf/apt repositories on GitHub Pages, so `sudo dnf install pocketclaude` works and later
   # versions arrive with the system's updates. botmaker-cli's job, with the names changed.
   pages:
     needs: release

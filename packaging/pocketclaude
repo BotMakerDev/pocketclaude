@@ -1,6 +1,6 @@
 #!/bin/sh
-# The `botmaker-remote-claude` command, installed at /usr/bin/botmaker-remote-claude by the packages and
-# at ~/.local/bin/botmaker-remote-claude by tools/install.sh.
+# The `pocketclaude` command, installed at /usr/bin/pocketclaude by the packages and
+# at ~/.local/bin/pocketclaude by tools/install.sh.
 #
 # It exists so that ONE systemd unit works for both installations. The unit runs this name off PATH; where
 # the jar actually landed is this script's problem, not the unit's — otherwise the package and the script
@@ -19,16 +19,16 @@ set -eu
 
 for candidate in \
     "${BOTMAKER_REMOTE_JAR:-}" \
-    "$HOME/.local/lib/botmaker/botmaker-remote-claude-all.jar" \
-    /usr/share/botmaker/botmaker-remote-claude-all.jar
+    "$HOME/.local/lib/botmaker/pocketclaude-all.jar" \
+    /usr/share/botmaker/pocketclaude-all.jar
 do
     [ -n "$candidate" ] && [ -f "$candidate" ] && JAR="$candidate" && break
 done
 
 if [ -z "${JAR:-}" ]; then
-    echo "botmaker-remote-claude: no jar found. Looked at \$BOTMAKER_REMOTE_JAR," >&2
-    echo "  $HOME/.local/lib/botmaker/botmaker-remote-claude-all.jar and" >&2
-    echo "  /usr/share/botmaker/botmaker-remote-claude-all.jar." >&2
+    echo "pocketclaude: no jar found. Looked at \$BOTMAKER_REMOTE_JAR," >&2
+    echo "  $HOME/.local/lib/botmaker/pocketclaude-all.jar and" >&2
+    echo "  /usr/share/botmaker/pocketclaude-all.jar." >&2
     exit 1
 fi
 

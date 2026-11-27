@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# claude-hook.sh — tell botmaker-remote-claude what Claude Code just did in this tmux window.
+# claude-hook.sh — tell pocketclaude what Claude Code just did in this tmux window.
 #
 # Wired as a Claude Code hook (see README.md › Hooks). Claude Code runs it with the hook's JSON on stdin;
 # the only fields read are `hook_event_name` and, for a Notification, `message`. The tmux window index is
