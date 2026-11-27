@@ -105,7 +105,10 @@ class DirsTest {
     void onlyThePhonesViewTurnsTheMouseOn() {
         assertArrayEquals(new String[] {"tmux", "attach-session", "-t", "claude-view-x",
                         ";", "set-option", "destroy-unattached", "on",
-                        ";", "set-option", "mouse", "on"},
+                        ";", "set-option", "mouse", "on",
+                        ";", "set-option", "prefix", "None",
+                        ";", "set-option", "prefix2", "None",
+                        ";", "set-option", "status", "off"},
                 Tmux.attachCommand("claude-view-x"));
     }
 }

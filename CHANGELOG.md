@@ -9,6 +9,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **The phone's terminal can no longer leave its window.** Its view of the session has no tmux prefix and no status
+  line (session options, so the desktop's terminal keeps both): `C-b n`, `C-b 1`, `C-b c`, `C-b d` and `C-b :` do
+  nothing, and there is no status bar to tap. Scrolling by finger still works. Checked by `tools/lab.sh`.
 - **`POST /api/sessions/{i}/send` presses only the keys the phone's key bar has** (`PhoneKey`: `Escape Tab BTab Enter
   Up Down Left Right PageUp PageDown C-c C-d`); any other `key`, a tmux prefix included, is a 400. It was passed to
   `tmux send-keys` as written.
@@ -20,8 +23,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - `tools/lab.sh`: a throwaway tmux server and a phone-style view of it, to try what each keystroke does. It shows
-  that the view is not locked yet (`C-b n/1` change window, `C-b c` adds a window to the desktop's session,
-  `C-b d` detaches, `C-b [` enters copy-mode); the lock is the next change.
+  what each keystroke does to the view (`C-b n/1` changed window, `C-b c` added a window to the desktop's session,
+  `C-b d` detached before the lock above).
 
 ### Changed
 

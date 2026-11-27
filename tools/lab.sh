@@ -38,7 +38,7 @@ lab select-window -t "$view:0"
 # The ';' arguments reach tmux literally, as the PTY's argv does in Java: a wrapper script keeps them so.
 cat > "$root/attach.sh" <<EOF
 #!/bin/sh
-exec env -u TMUX TMUX_TMPDIR='$labdir' tmux attach-session -t $view \\; set-option destroy-unattached on \\; set-option mouse on
+exec env -u TMUX TMUX_TMPDIR='$labdir' tmux attach-session -t $view \\; set-option destroy-unattached on \\; set-option mouse on \\; set-option prefix None \\; set-option prefix2 None \\; set-option status off
 EOF
 chmod +x "$root/attach.sh"
 phone new-session -d -s phone -x 100 -y 30 "$root/attach.sh"

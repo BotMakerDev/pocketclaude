@@ -173,7 +173,13 @@ public final class Tmux {
     public static String[] attachCommand(String view) {
         return new String[] {"tmux", "attach-session", "-t", view,
                 ";", "set-option", "destroy-unattached", "on",
-                ";", "set-option", "mouse", "on"};
+                ";", "set-option", "mouse", "on",
+                // The lock (2026-11-27, tools/lab.sh): with no prefix, a phone keystroke is never a tmux command,
+                // so it cannot change window, open one, detach or enter the command prompt; with no status line
+                // there is nothing to tap to change window. Both are session options, so only this view is locked.
+                ";", "set-option", "prefix", "None",
+                ";", "set-option", "prefix2", "None",
+                ";", "set-option", "status", "off"};
     }
 
     static String target(int index) {

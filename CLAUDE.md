@@ -54,6 +54,11 @@ one service. It is a **user** unit and the package enables nothing: this program
 - **A phone attaches to a view, not to the session** (`Tmux.openView`): a grouped session with its own
   current window, `destroy-unattached` set *after* attaching (set before, tmux destroys it on the spot).
 - **The wire interprets nothing** (`Terminal`): bytes both ways; xterm.js on the phone is the terminal.
+- **The phone's view is locked** (2026-11-27, `Tmux.attachCommand`): `prefix` and `prefix2` `None` and `status off`,
+  session options set after attaching, never `-g`. A keystroke from the phone is then never a tmux command, so it
+  cannot switch window, open one or detach. A root-table binding in the operator's own `tmux.conf` (`bind -n`) still
+  applies; `tools/lab.sh` shows the result on a clean config. Restart of a closed window was dropped: Claude exiting
+  closes its window and the app already says so.
 - **The phone's view has `mouse on`, and only it** (2026-09-29, `Tmux.attachCommand`): set on the view after
   attaching, like `destroy-unattached`; `mouse` is a session option, so a desktop client on `claude` keeps
   its own. It is what lets the app's finger drag (sent as SGR wheel reports) scroll tmux's history —

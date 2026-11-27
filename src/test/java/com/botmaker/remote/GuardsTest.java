@@ -90,6 +90,16 @@ class GuardsTest {
     }
 
     @Test
+    void thePhonesViewHasNoPrefixAndNoStatusLine() {
+        String joined = String.join(" ", Tmux.attachCommand("v"));
+        for (String option : List.of("prefix None", "prefix2 None", "status off", "mouse on",
+                "destroy-unattached on")) {
+            assertTrue(joined.contains("set-option " + option), option);
+        }
+        assertFalse(joined.contains("-g"), "a global option would lock the desktop's terminal too");
+    }
+
+    @Test
     void aWindowIndexIsANonNegativeInteger() {
         assertEquals(java.util.OptionalInt.of(0), Routes.windowIndex("0"));
         assertEquals(java.util.OptionalInt.of(12), Routes.windowIndex("12"));
