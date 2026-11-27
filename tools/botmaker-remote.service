@@ -1,4 +1,4 @@
-# systemd USER unit — botmaker-remote-server, started at login, restarted if it dies.
+# systemd USER unit — botmaker-remote-claude, started at login, restarted if it dies.
 #
 # Installed for every user by the rpm/deb (at /usr/lib/systemd/user/), or for one by tools/install.sh
 # (~/.config/systemd/user/, which wins over the packaged copy). Either way:
@@ -12,7 +12,7 @@
 # listening.
 #
 # ExecStart names the COMMAND and not a jar. Where the jar is depends on how it was installed, and that is
-# the launcher's problem (packaging/botmaker-remote-server, which prefers $BOTMAKER_REMOTE_JAR, then the
+# the launcher's problem (packaging/botmaker-remote-claude, which prefers $BOTMAKER_REMOTE_JAR, then the
 # per-user jar, then /usr/share) — otherwise the package and the script would each need their own unit,
 # which is two descriptions of one service.
 #
@@ -35,7 +35,7 @@ Wants=network-online.target
 Type=simple
 Environment=ARGS=--quiet
 Environment=PATH=%h/.local/bin:%h/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin
-ExecStart=/usr/bin/env botmaker-remote-server $ARGS
+ExecStart=/usr/bin/env botmaker-remote-claude $ARGS
 Restart=on-failure
 RestartSec=5
 

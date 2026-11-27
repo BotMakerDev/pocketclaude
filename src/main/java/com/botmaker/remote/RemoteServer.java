@@ -11,7 +11,7 @@ import java.nio.file.Path;
 import java.util.Optional;
 
 /**
- * {@code java -jar botmaker-remote-server-all.jar [--pair] [--doctor] [--port 7788] [--bind <ip> | --lan]
+ * {@code java -jar botmaker-remote-claude-all.jar [--pair] [--doctor] [--port 7788] [--bind <ip> | --lan]
  * [--token-file <path>] [--ntfy <topic url>] [--big-qr] [--quiet]}
  *
  * <p>{@code --lan} binds the local network address ({@link Lan}), with a warning on every start; {@code --doctor}
@@ -86,7 +86,7 @@ public final class RemoteServer {
         try {
             options = Options.parse(args);
         } catch (RuntimeException e) {
-            System.err.println("botmaker-remote-server: " + e.getMessage());
+            System.err.println("botmaker-remote-claude: " + e.getMessage());
             System.err.println("usage: --pair  --doctor  --port N  --bind IP | --lan  --token-file PATH  --ntfy URL"
                     + "  --big-qr  --quiet");
             System.exit(2);
@@ -171,7 +171,7 @@ public final class RemoteServer {
             System.out.println();
             System.out.println(Qr.render(url, options.bigQr()));
         }
-        System.out.println("botmaker-remote-server " + version() + " on " + host + ":" + options.port());
+        System.out.println("botmaker-remote-claude " + version() + " on " + host + ":" + options.port());
         System.out.println("pair: " + url);
         System.out.println("token file: " + options.tokenFile());
     }

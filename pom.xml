@@ -10,7 +10,7 @@
       module's: -SNAPSHOT on main, the release version on a tag (umbrella docs/refactor/43-real-versions.md).
     -->
     <groupId>com.github.BotMakerDev</groupId>
-    <artifactId>botmaker-remote-server</artifactId>
+    <artifactId>botmaker-remote-claude</artifactId>
     <version>0.4.1-SNAPSHOT</version>
     <licenses>
         <license>
@@ -18,7 +18,7 @@
             <url>https://polyformproject.org/licenses/noncommercial/1.0.0</url>
         </license>
     </licenses>
-    <name>BotMaker Remote Server</name>
+    <name>BotMaker Remote Claude</name>
     <description>
         Phone access to the Claude Code terminals on a dev box: one tmux window per Claude account, served
         as PTYs over WebSocket on the Tailscale interface, with the session list, the account picker and
@@ -116,7 +116,7 @@
                                         implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
                                     <mainClass>com.botmaker.remote.RemoteServer</mainClass>
                                     <manifestEntries>
-                                        <Implementation-Title>botmaker-remote-server</Implementation-Title>
+                                        <Implementation-Title>botmaker-remote-claude</Implementation-Title>
                                         <Implementation-Version>${botmaker.remote.version}</Implementation-Version>
                                         <!-- pty4j loads its natives through JNA; without this a JDK 24+
                                              prints four WARNING lines on the first attach. -->

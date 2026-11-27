@@ -7,7 +7,7 @@
 # THE VERSION ARRIVES AS JRELEASER_PROJECT_VERSION, set by the workflow from the tag.
 
 project:
-  name: botmaker-remote-server
+  name: botmaker-remote-claude
   description: Phone access to the Claude Code terminals on a dev box, over Tailscale.
   longDescription: |
     The server half of botmaker-remote. Serves the tmux session `claude` — one window per Claude account —
@@ -19,17 +19,17 @@ project:
   copyright: LiQiyeDev
   inceptionYear: '2026'
   links:
-    homepage: https://github.com/BotMakerDev/botmaker-remote-server
+    homepage: https://github.com/BotMakerDev/botmaker-remote-claude
   languages:
     java:
       groupId: com.github.BotMakerDev
-      artifactId: botmaker-remote-server
+      artifactId: botmaker-remote-claude
       version: '21'
 
 release:
   github:
     owner: BotMakerDev
-    name: botmaker-remote-server
+    name: botmaker-remote-claude
     tagName: 'v{{projectVersion}}'
     releaseName: 'v{{projectVersion}}'
     skipTag: true
@@ -47,10 +47,10 @@ files:
   artifacts:
     # Unversioned, and the workflow renames the shaded jar to this before JReleaser runs: shade names the
     # jar from the pom's <version> (a cosmetic 0.0.0-SNAPSHOT until 2026-10-06), never from the tag, and tools/install.sh downloads
-    # `releases/latest/download/botmaker-remote-server-all.jar`. Never template projectVersion onto a path
+    # `releases/latest/download/botmaker-remote-claude-all.jar`. Never template projectVersion onto a path
     # in target/ (botmaker-cli v0.0.1 lost its asset that way).
-    - path: target/botmaker-remote-server-all.jar
+    - path: target/botmaker-remote-claude-all.jar
     # The packages, built by the same job from packaging/nfpm.yaml. Unversioned for the same reason, and
-    # `sudo dnf install ./botmaker-remote-server.rpm` is what the README tells a Fedora user to run.
-    - path: target/botmaker-remote-server.rpm
-    - path: target/botmaker-remote-server.deb
+    # `sudo dnf install ./botmaker-remote-claude.rpm` is what the README tells a Fedora user to run.
+    - path: target/botmaker-remote-claude.rpm
+    - path: target/botmaker-remote-claude.deb

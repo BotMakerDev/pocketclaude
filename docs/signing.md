@@ -1,6 +1,6 @@
 # Signing the Linux repositories
 
-How `botmaker-remote-server`'s dnf/apt repository gets signed, and why the steps are all yours to run.
+How `botmaker-remote-claude`'s dnf/apt repository gets signed, and why the steps are all yours to run.
 
 ## Where this stands today (2026-09-19)
 
@@ -14,7 +14,7 @@ organization's, which is the escape hatch if one repository ever needs a differe
 | Repository | Packages | Index | Key |
 |---|---|---|---|
 | `botmaker-cli` | signed rpm | `repomd.xml.asc`, `InRelease` | `5300F1BC092474AC` — `LiQiyeDev <liqiyedev@users.noreply.github.com>`, published as `botmaker.asc` on its Pages site since 2026-09-04 |
-| `botmaker-remote-server` | signed from the next release | the same, from the next release | the same key, inherited from the organization |
+| `botmaker-remote-claude` | signed from the next release | the same, from the next release | the same key, inherited from the organization |
 
 **So there is no key to make.** The workflow here is `botmaker-cli`'s with the names changed, it reads the
 same three secret names, and the decision taken with the maintainer is *one key for every repository*.
@@ -35,7 +35,7 @@ The umbrella's **`tools/signing-secret.sh`** is the whole procedure:
 
 ```bash
 tools/signing-secret.sh --org BotMakerDev                            # every repository in the organization
-tools/signing-secret.sh --repo BotMakerDev/botmaker-remote-server    # one repository, overriding the org
+tools/signing-secret.sh --repo BotMakerDev/botmaker-remote-claude    # one repository, overriding the org
 tools/signing-secret.sh --org BotMakerDev --dry-run                  # rehearse it, no gh call
 ```
 
@@ -56,9 +56,9 @@ set, which is all GitHub will ever give back.
 
    ```bash
    base64 -w0 botmaker-signing.asc > botmaker-signing.b64
-   gh secret set GPG_PRIVATE_KEY --repo BotMakerDev/botmaker-remote-server < botmaker-signing.b64
-   printf '5300F1BC092474AC' | gh secret set GPG_KEY_ID --repo BotMakerDev/botmaker-remote-server
-   gh secret set GPG_PASSPHRASE --repo BotMakerDev/botmaker-remote-server   # prompts, echoes nothing
+   gh secret set GPG_PRIVATE_KEY --repo BotMakerDev/botmaker-remote-claude < botmaker-signing.b64
+   printf '5300F1BC092474AC' | gh secret set GPG_KEY_ID --repo BotMakerDev/botmaker-remote-claude
+   gh secret set GPG_PASSPHRASE --repo BotMakerDev/botmaker-remote-claude   # prompts, echoes nothing
    ```
 
    Each value is piped from a file or typed into a prompt, so none of them reaches your shell history, the
@@ -66,7 +66,7 @@ set, which is all GitHub will ever give back.
 4. `shred -u botmaker-signing.asc botmaker-signing.b64`. The key stays in the keyring; the passphrase stays
    in your password manager. **Back the key up once**, to an encrypted volume — a lost signing key means
    every client that already trusts it has to be told about a new one by hand.
-5. `gh secret list --repo BotMakerDev/botmaker-remote-server` shows the three names (never the values).
+5. `gh secret list --repo BotMakerDev/botmaker-remote-claude` shows the three names (never the values).
 
 ### If you are ever setting up from nothing
 
@@ -90,8 +90,8 @@ So the secrets take effect on the **next release of this module**, or on a re-ru
 workflow:
 
 ```bash
-gh run list --repo BotMakerDev/botmaker-remote-server --branch v0.0.3 --limit 3
-gh run rerun <id> --repo BotMakerDev/botmaker-remote-server
+gh run list --repo BotMakerDev/botmaker-remote-claude --branch v0.0.3 --limit 3
+gh run rerun <id> --repo BotMakerDev/botmaker-remote-claude
 ```
 
 A re-run rebuilds the packages and republishes the Pages site from them, which is the whole repository.
@@ -99,10 +99,10 @@ A re-run rebuilds the packages and republishes the Pages site from them, which i
 ## Checking it worked
 
 ```bash
-curl -fsS https://botmakerdev.github.io/botmaker-remote-server/botmaker.asc | gpg --show-keys
-curl -fsS -o /dev/null -w '%{http_code}\n' https://botmakerdev.github.io/botmaker-remote-server/rpm/repodata/repomd.xml.asc
-curl -fsS -o /dev/null -w '%{http_code}\n' https://botmakerdev.github.io/botmaker-remote-server/deb/dists/stable/InRelease
-curl -fsS https://botmakerdev.github.io/botmaker-remote-server/ | grep -c unsigned      # 0
+curl -fsS https://botmakerdev.github.io/botmaker-remote-claude/botmaker.asc | gpg --show-keys
+curl -fsS -o /dev/null -w '%{http_code}\n' https://botmakerdev.github.io/botmaker-remote-claude/rpm/repodata/repomd.xml.asc
+curl -fsS -o /dev/null -w '%{http_code}\n' https://botmakerdev.github.io/botmaker-remote-claude/deb/dists/stable/InRelease
+curl -fsS https://botmakerdev.github.io/botmaker-remote-claude/ | grep -c unsigned      # 0
 ```
 
 The key must be `5300F1BC092474AC`, the same one `botmaker-cli`'s site publishes.
@@ -113,13 +113,13 @@ The generated `.repo` turns `gpgcheck` **on**, so a machine that installed while
 update until it trusts the key:
 
 ```bash
-sudo rpm --import https://botmakerdev.github.io/botmaker-remote-server/botmaker.asc
-sudo curl -fsSL -o /etc/yum.repos.d/botmaker-remote-server.repo \
-  https://botmakerdev.github.io/botmaker-remote-server/botmaker-remote-server.repo
-sudo dnf upgrade botmaker-remote-server
+sudo rpm --import https://botmakerdev.github.io/botmaker-remote-claude/botmaker.asc
+sudo curl -fsSL -o /etc/yum.repos.d/botmaker-remote-claude.repo \
+  https://botmakerdev.github.io/botmaker-remote-claude/botmaker-remote-claude.repo
+sudo dnf upgrade botmaker-remote-claude
 ```
 
-apt: take the line the [repository page](https://botmakerdev.github.io/botmaker-remote-server/) prints — it
+apt: take the line the [repository page](https://botmakerdev.github.io/botmaker-remote-claude/) prints — it
 carries `[signed-by=/etc/apt/keyrings/botmaker.asc]` and the `curl` that installs that keyring.
 
 Somebody who already trusts the key for `botmaker-cli` still imports it here for apt (the keyring path is

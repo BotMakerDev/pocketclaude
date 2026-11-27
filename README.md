@@ -1,4 +1,4 @@
-# botmaker-remote-server
+# botmaker-remote-claude
 
 Phone access to the Claude Code terminals on a dev box, over Tailscale. The server half of
 [botmaker-remote](https://github.com/BotMakerDev/botmaker-remote), the phone app.
@@ -39,7 +39,7 @@ expose it through Tailscale Funnel or any public tunnel — the Remote Pilot off
 ## When the phone cannot connect
 
 ```bash
-botmaker-remote-server --doctor
+botmaker-remote-claude --doctor
 ```
 
 It binds nothing and checks the chain from this side: tailscaled, the `tailscale0` address, every tailnet
@@ -53,28 +53,28 @@ Tailscale's battery use to *Unrestricted*. The app shows the same steps when it 
 **Fedora, RHEL, openSUSE** — add the repository once, then it updates with the rest of the system:
 
 ```bash
-sudo curl -fsSL -o /etc/yum.repos.d/botmaker-remote-server.repo \
-  https://botmakerdev.github.io/botmaker-remote-server/botmaker-remote-server.repo
-sudo dnf install botmaker-remote-server
+sudo curl -fsSL -o /etc/yum.repos.d/botmaker-remote-claude.repo \
+  https://botmakerdev.github.io/botmaker-remote-claude/botmaker-remote-claude.repo
+sudo dnf install botmaker-remote-claude
 systemctl --user enable --now botmaker-remote
 journalctl --user -u botmaker-remote -f          # the pairing URL is in the log
 ```
 
 **Debian, Ubuntu** — take the apt line from
-[the repository page](https://botmakerdev.github.io/botmaker-remote-server/), which prints the snippet that
+[the repository page](https://botmakerdev.github.io/botmaker-remote-claude/), which prints the snippet that
 matches what is published.
 
 **Signing.** The rpm and both repository indexes are signed with the key `botmaker-cli`'s repository
 publishes, and the `.repo` turns on `gpgcheck` and `repo_gpgcheck`. [`docs/signing.md`](docs/signing.md) has
 the details, including what a machine installed from an unsigned release has to import.
 
-Later: `sudo dnf upgrade botmaker-remote-server` (or apt's equivalent), then `systemctl --user restart
+Later: `sudo dnf upgrade botmaker-remote-claude` (or apt's equivalent), then `systemctl --user restart
 botmaker-remote`. The repository carries the **latest release only** — it is an upgrade channel, not an
 archive; every version stays on the Releases page, and
-[`botmaker-remote-server.rpm`](https://github.com/BotMakerDev/botmaker-remote-server/releases/latest/download/botmaker-remote-server.rpm)
-installs directly with `sudo dnf install ./botmaker-remote-server.rpm`.
+[`botmaker-remote-claude.rpm`](https://github.com/BotMakerDev/botmaker-remote-claude/releases/latest/download/botmaker-remote-claude.rpm)
+installs directly with `sudo dnf install ./botmaker-remote-claude.rpm`.
 
-The package installs `/usr/bin/botmaker-remote-server`, `/usr/bin/botmaker-remote-hook`, the jar under
+The package installs `/usr/bin/botmaker-remote-claude`, `/usr/bin/botmaker-remote-hook`, the jar under
 `/usr/share/botmaker/` and a systemd **user** unit. It starts nothing: a server that hands out a shell
 should listen because somebody enabled it, and it runs as *you* — it needs your PATH, your `~/.claude` and
 your tmux server, which a root service would not have. `java` and `tmux` come with it; `tailscale` is
@@ -83,16 +83,16 @@ assumed, and `cswap` + `claude` are per-user installs the "new session" screen n
 **Any Linux, no root** — the same four files under `~/.local`:
 
 ```bash
-git clone https://github.com/BotMakerDev/botmaker-remote-server && cd botmaker-remote-server
+git clone https://github.com/BotMakerDev/botmaker-remote-claude && cd botmaker-remote-claude
 tools/install.sh                 # newest release; or tools/install.sh target/…-all.jar for a local build
 systemctl --user enable --now botmaker-remote   # install.sh does this for you
 ```
 
-Both may be installed at once — the launcher prefers `~/.local/lib/botmaker/botmaker-remote-server-all.jar`,
+Both may be installed at once — the launcher prefers `~/.local/lib/botmaker/botmaker-remote-claude-all.jar`,
 so a local build shadows the packaged one without uninstalling anything, and `BOTMAKER_REMOTE_JAR=<path>`
 beats both.
 
-By hand instead: `java -jar botmaker-remote-server-all.jar [--port 7788] [--bind IP | --lan] [--token-file PATH]
+By hand instead: `java -jar botmaker-remote-claude-all.jar [--port 7788] [--bind IP | --lan] [--token-file PATH]
 [--ntfy URL] [--big-qr] [--quiet]` prints the QR and serves until killed. The QR uses half-block glyphs,
 which an IDE run window (IntelliJ's console pads its lines) tears into stripes — `--big-qr` draws one
 full block per module instead, square anywhere.
@@ -125,7 +125,7 @@ A phone that was wiped, a second phone, or a QR nobody scanned in time — the p
 the running server has to be stopped to see:
 
 ```bash
-botmaker-remote-server --pair              # the QR, the URL and the token file; binds nothing
+botmaker-remote-claude --pair              # the QR, the URL and the token file; binds nothing
 journalctl --user -u botmaker-remote | grep -m1 '^pair:'    # the same URL, from the service's own log
 ```
 
@@ -153,5 +153,5 @@ phone detaches.
 
 ## Releasing
 
-From the umbrella: `sluice release --remote-server <version>`. The GitHub Release carries
-`botmaker-remote-server-all.jar` under a stable name, which is what `tools/install.sh` downloads.
+From the umbrella: `sluice release --remote-claude <version>`. The GitHub Release carries
+`botmaker-remote-claude-all.jar` under a stable name, which is what `tools/install.sh` downloads.
