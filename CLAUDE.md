@@ -68,7 +68,13 @@ one service. It is a **user** unit and the package enables nothing: this program
 - Tests spawn no process. `ParsingTest` holds the text formats read (tmux, cswap, ip addr and route, `ss`,
   `tailscale status --json`) and the option parsing;
   `GuardsTest` the token and the activity state. Anything that needs tmux is checked by hand with the
-  WebSocket script in the phase recap, not by a test that fails on CI for lack of a terminal.
+  WebSocket script in the phase recap, not by a test that fails on CI for lack of a terminal. **`tools/lab.sh`
+  is that check for the phone's view** (2026-11-27): a throwaway tmux server on its own `TMUX_TMPDIR`, never the
+  operator's `claude`; run it after any change to `Tmux.attachCommand`, and keep its copy of the attach command
+  in step. `tools/hook-test.sh` checks the hook's JSON with a fake `tmux` and `curl`.
+- **`send`'s `key` is a closed set** (`PhoneKey`, 2026-11-27): `tmux send-keys` takes any key name, a prefix
+  included, so an open string would let a request do what a locked view must not. Typed text goes through
+  `Tmux.type`, literally.
 
 ## Building
 

@@ -15,11 +15,14 @@ import io.javalin.websocket.WsContext;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 /**
  * The HTTP and WebSocket surface, in one place so the whole of what a phone can do is readable top to bottom.
@@ -131,7 +134,12 @@ public final class Routes {
         app.get("/api/dirs/recent", ctx -> ctx.json(dirs.recent()));
 
         app.delete("/api/sessions/{i}", ctx -> {
-            int index = Integer.parseInt(ctx.pathParam("i"));
+            OptionalInt parsed = windowIndex(ctx.pathParam("i"));
+            if (parsed.isEmpty()) {
+                ctx.status(HttpStatus.BAD_REQUEST).json(Map.of("error", "not a window index"));
+                return;
+            }
+            int index = parsed.getAsInt();
             if (!Tmux.kill(index)) {
                 ctx.status(HttpStatus.NOT_FOUND).json(Map.of("error", "no window " + index));
                 return;
@@ -141,11 +149,21 @@ public final class Routes {
         });
 
         app.post("/api/sessions/{i}/send", ctx -> {
-            int index = Integer.parseInt(ctx.pathParam("i"));
+            OptionalInt parsed = windowIndex(ctx.pathParam("i"));
+            if (parsed.isEmpty()) {
+                ctx.status(HttpStatus.BAD_REQUEST).json(Map.of("error", "not a window index"));
+                return;
+            }
+            int index = parsed.getAsInt();
             JsonNode body = JSON.readTree(ctx.body());
             boolean ok;
             if (body.hasNonNull("key")) {
-                ok = Tmux.key(index, body.get("key").asText());
+                PhoneKey key = PhoneKey.fromId(body.get("key").asText());
+                if (key == PhoneKey.UNKNOWN) {
+                    ctx.status(HttpStatus.BAD_REQUEST).json(Map.of("error", "key is not one of " + allowedKeys()));
+                    return;
+                }
+                ok = Tmux.key(index, key.id());
             } else {
                 ok = Tmux.type(index, body.path("text").asText(""), body.path("enter").asBoolean(true));
             }
@@ -189,7 +207,12 @@ public final class Routes {
         app.ws("/ws/term/{i}", ws -> {
             ws.onConnect(ctx -> {
                 ctx.enableAutomaticPings();
-                int index = Integer.parseInt(ctx.pathParam("i"));
+                OptionalInt parsed = windowIndex(ctx.pathParam("i"));
+                if (parsed.isEmpty()) {
+                    ctx.closeSession(4400, "not a window index");
+                    return;
+                }
+                int index = parsed.getAsInt();
                 int cols = intParam(ctx.queryParam("cols"), 80);
                 int rows = intParam(ctx.queryParam("rows"), 24);
                 try {
@@ -302,6 +325,21 @@ public final class Routes {
         String auth = ctx.header("Authorization");
         if (auth != null && auth.startsWith("Bearer ")) return auth.substring("Bearer ".length());
         return ctx.queryParam("token");
+    }
+
+    /** A tmux window index from a path segment; empty for anything but a non-negative integer. */
+    static OptionalInt windowIndex(String text) {
+        try {
+            int index = Integer.parseInt(text);
+            return index < 0 ? OptionalInt.empty() : OptionalInt.of(index);
+        } catch (NumberFormatException e) {
+            return OptionalInt.empty();
+        }
+    }
+
+    private static String allowedKeys() {
+        return Arrays.stream(PhoneKey.values()).filter(k -> k != PhoneKey.UNKNOWN)
+                .map(PhoneKey::id).collect(Collectors.joining(", "));
     }
 
     private static int intParam(String value, int fallback) {

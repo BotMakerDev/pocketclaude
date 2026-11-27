@@ -77,6 +77,28 @@ class GuardsTest {
     }
 
     @Test
+    void aKeyIsOnlyPressedWhenItIsOneTheKeyBarOffers() {
+        for (String id : List.of("Escape", "Tab", "BTab", "Enter", "Up", "Down", "Left", "Right", "PageUp",
+                "PageDown", "C-c", "C-d")) {
+            assertEquals(id, PhoneKey.fromId(id).id());
+        }
+        // The prefix, and what a prefix would do, must never be a key a request can press.
+        for (String id : List.of("C-b", "C-b n", "C-b d", "M-x", "Space", "", "escape", "Enter ; kill-server")) {
+            assertEquals(PhoneKey.UNKNOWN, PhoneKey.fromId(id), id);
+        }
+        assertEquals(PhoneKey.UNKNOWN, PhoneKey.fromId(null));
+    }
+
+    @Test
+    void aWindowIndexIsANonNegativeInteger() {
+        assertEquals(java.util.OptionalInt.of(0), Routes.windowIndex("0"));
+        assertEquals(java.util.OptionalInt.of(12), Routes.windowIndex("12"));
+        for (String bad : new String[] {"", "x", "-1", "1.5", "1 2", "99999999999", null}) {
+            assertEquals(java.util.OptionalInt.empty(), Routes.windowIndex(bad), String.valueOf(bad));
+        }
+    }
+
+    @Test
     void qrRendersHalfBlockRows() {
         String qr = Qr.render("http://100.75.38.1:7788/?token=abc");
         assertTrue(qr.lines().count() > 10);

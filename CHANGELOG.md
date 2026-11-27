@@ -7,6 +7,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **`POST /api/sessions/{i}/send` presses only the keys the phone's key bar has** (`PhoneKey`: `Escape Tab BTab Enter
+  Up Down Left Right PageUp PageDown C-c C-d`); any other `key`, a tmux prefix included, is a 400. It was passed to
+  `tmux send-keys` as written.
+- A window index that is not a non-negative integer is a 400 on `send` and `DELETE`, and closes the terminal socket
+  with 4400, instead of a 500.
+- **`botmaker-remote-hook` posts valid JSON whatever Claude puts in the message** (quotes, backslashes, newlines,
+  tabs): it builds the body with `jq` when present, and `tools/hook-test.sh` (run by CI) checks six inputs.
+
+### Added
+
+- `tools/lab.sh`: a throwaway tmux server and a phone-style view of it, to try what each keystroke does. It shows
+  that the view is not locked yet (`C-b n/1` change window, `C-b c` adds a window to the desktop's session,
+  `C-b d` detaches, `C-b [` enters copy-mode); the lock is the next change.
+
 ### Changed
 
 - **Renamed `botmaker-remote-server` → `botmaker-remote-claude`**: the repository, Maven artifact, jar, rpm/deb,

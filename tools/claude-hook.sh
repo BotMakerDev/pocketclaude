@@ -29,17 +29,31 @@ window="$(tmux display-message -p -t "$TMUX_PANE" '#{window_index}' 2>/dev/null)
 [ -n "$window" ] || exit 0
 
 input="$(cat 2>/dev/null || true)"
-event="$(printf '%s' "$input" | sed -n 's/.*"hook_event_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1)"
-message="$(printf '%s' "$input" | sed -n 's/.*"message"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1)"
-[ -n "$event" ] || event="${1:-Stop}"
+fallback="${1:-Stop}"
 
-# A JSON body with the message escaped the only two ways it can break a string.
-message="${message//\\/\\\\}"
-message="${message//\"/\\\"}"
+if command -v jq >/dev/null 2>&1; then
+  # jq reads the hook's JSON properly and writes ours escaped: a message with quotes, backslashes, tabs or
+  # newlines cannot break the body. A stdin that is not JSON gives the fallback event and no message.
+  body="$(printf '%s' "$input" | jq -c --argjson window "$window" --arg fallback "$fallback" \
+    '{event: ((.hook_event_name // "") | if . == "" then $fallback else . end),
+      window: $window,
+      message: ((.message // "") | tostring)}' 2>/dev/null)" \
+    || body="{\"event\":\"$fallback\",\"window\":$window,\"message\":\"\"}"
+else
+  # Without jq: the two fields by sed, which reads one line and one level, and the message escaped the only
+  # ways that matter on one line. A message with an escaped quote or a newline is cut short, never malformed.
+  event="$(printf '%s' "$input" | sed -n 's/.*"hook_event_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1)"
+  message="$(printf '%s' "$input" | sed -n 's/.*"message"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1)"
+  [ -n "$event" ] || event="$fallback"
+  message="${message//\\/\\\\}"
+  message="${message//\"/\\\"}"
+  message="${message//$'\t'/ }"
+  body="{\"event\":\"$event\",\"window\":$window,\"message\":\"$message\"}"
+fi
 
 curl -s -m 3 -o /dev/null \
   -H "X-Botmaker-Token: $token" \
   -H "Content-Type: application/json" \
-  -d "{\"event\":\"$event\",\"window\":$window,\"message\":\"$message\"}" \
+  -d "$body" \
   "http://$host:$port/api/hook" || true
 exit 0

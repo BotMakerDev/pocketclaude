@@ -17,7 +17,7 @@ whichever it likes. Nothing switches, so nothing disconnects.
 | `DELETE /api/sessions/{i}` | close one |
 | `GET /api/dirs?path=` | a directory's visible sub-directories, under home only (symlinks resolved) |
 | `GET /api/dirs/recent` | the directories sessions started in, newest first (kept beside the token as `recent-dirs`) |
-| `POST /api/sessions/{i}/send {text}` or `{key}` | type into one without opening it (quick replies) |
+| `POST /api/sessions/{i}/send {text}` or `{key}` | type into one without opening it (quick replies); `key` is one of `Escape Tab BTab Enter Up Down Left Right PageUp PageDown C-c C-d`, anything else is a 400 |
 | `GET /api/accounts` | the `cswap` slots and their usage |
 | `WS /ws/term/{i}?cols=&rows=` | the terminal itself: a PTY on `tmux attach`, bytes both ways |
 | `WS /ws/events` | every state change, as JSON |
