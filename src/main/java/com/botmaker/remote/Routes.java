@@ -36,6 +36,7 @@ import java.util.stream.Collectors;
  *   GET    /api/dirs?path=                a directory's sub-directories, under home only
  *   GET    /api/dirs/recent               the directories sessions started in, newest first
  *   POST   /api/sessions/{i}/send {text,enter} | {key}   type into it without attaching
+ *   POST   /api/sessions/{i}/live                        leave copy-mode (scrolled back), if in it
  *   POST   /api/hook          {event,window,message}    Claude Code's hooks report here
  *   WS     /ws/events                     every activity change, as JSON
  *   WS     /ws/term/{i}?cols=&rows=       the terminal: binary both ways, JSON control frames
@@ -172,6 +173,19 @@ public final class Routes {
                 return;
             }
             activity.typed(index);
+            ctx.status(HttpStatus.NO_CONTENT);
+        });
+
+        app.post("/api/sessions/{i}/live", ctx -> {
+            OptionalInt parsed = windowIndex(ctx.pathParam("i"));
+            if (parsed.isEmpty()) {
+                ctx.status(HttpStatus.BAD_REQUEST).json(Map.of("error", "not a window index"));
+                return;
+            }
+            if (!Tmux.leaveScroll(parsed.getAsInt())) {
+                ctx.status(HttpStatus.NOT_FOUND).json(Map.of("error", "no window " + parsed.getAsInt()));
+                return;
+            }
             ctx.status(HttpStatus.NO_CONTENT);
         });
 

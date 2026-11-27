@@ -128,6 +128,18 @@ public final class Tmux {
         return !enter || Proc.run(TIMEOUT, "tmux", "send-keys", "-t", target(index), "Enter").ok();
     }
 
+    /**
+     * Leaves copy-mode (the scrolled-back view) when the window's pane is in it, and does nothing otherwise.
+     *
+     * <p>Not a key: {@code Escape} or {@code q} sent to a pane that is not in copy-mode land in Claude. The
+     * {@code if-shell -F} asks tmux first, and {@code send-keys -X cancel} is copy-mode's own command, so a pane
+     * at the live screen is left alone. The pane is shared by every view of the window, the phone's included.
+     */
+    public static boolean leaveScroll(int index) {
+        return Proc.run(TIMEOUT, "tmux", "if-shell", "-F", "-t", target(index), "#{pane_in_mode}",
+                "send-keys -X -t " + target(index) + " cancel").ok();
+    }
+
     /** Presses one tmux key name — {@code Escape}, {@code C-c}, {@code Enter}, {@code Up}. */
     public static boolean key(int index, String keyName) {
         return Proc.run(TIMEOUT, "tmux", "send-keys", "-t", target(index), keyName).ok();

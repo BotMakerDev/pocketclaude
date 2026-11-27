@@ -22,6 +22,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- `POST /api/sessions/{i}/live` leaves copy-mode when the window is in it and does nothing otherwise (`if-shell -F
+  '#{pane_in_mode}'`), so the app's ⤓ never sends `Escape` or `q` into Claude.
 - `tools/lab.sh`: a throwaway tmux server and a phone-style view of it, to try what each keystroke does. It shows
   what each keystroke does to the view (`C-b n/1` changed window, `C-b c` added a window to the desktop's session,
   `C-b d` detached before the lock above).
