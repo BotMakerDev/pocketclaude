@@ -29,7 +29,8 @@ public final class Tmux {
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
 
     /** The format {@link #list()} asks for; {@link #parse(String)} reads exactly this. */
-    static final String FORMAT = "#{window_index}\t#{window_name}\t#{pane_current_command}\t#{window_active}";
+    static final String FORMAT =
+            "#{window_index}\t#{window_name}\t#{pane_current_command}\t#{window_active}\t#{@slot}";
 
     /**
      * One window.
@@ -39,8 +40,10 @@ public final class Tmux {
      * @param command the foreground command in the active pane ({@code node} while Claude runs, a shell when
      *                it has exited)
      * @param active  tmux's own current window, which the phone does not care about but a test can assert
+     * @param slot    the cswap slot the window was opened for, kept in the window's {@code @slot} option so a
+     *                rename does not lose it; empty for a window this server did not open
      */
-    public record Window(int index, String name, String command, boolean active) {
+    public record Window(int index, String name, String command, boolean active, String slot) {
 
         /** Whether Claude is still running in this window: it is a node program, and a shell means it quit. */
         public boolean claudeRunning() {
@@ -64,7 +67,7 @@ public final class Tmux {
             if (parts.length < 4) continue;
             try {
                 windows.add(new Window(Integer.parseInt(parts[0].trim()), parts[1], parts[2],
-                        "1".equals(parts[3].trim())));
+                        "1".equals(parts[3].trim()), parts.length > 4 ? parts[4].trim() : ""));
             } catch (NumberFormatException e) {
                 // A line that is not a window; tmux prints none, but a stray message must not empty the list.
             }
@@ -90,6 +93,7 @@ public final class Tmux {
         String printed = made.out().trim();
         try {
             int index = Integer.parseInt(printed);
+            Proc.run(TIMEOUT, "tmux", "set-option", "-w", "-t", target(index), "@slot", slot);
             return list().stream().filter(w -> w.index() == index).findFirst();
         } catch (NumberFormatException e) {
             return Optional.empty();

@@ -49,6 +49,9 @@ one service. It is a **user** unit and the package enables nothing: this program
   stopped to be answered was the one question it must not need. `--quiet` suppresses the QR block and keeps
   the `pair:` line, so the journal answers it too. A refused bind names its holder (`Ports`) and the three
   ways out, because Jetty's own failure names neither the port nor the program.
+- **cswap's usage is cached 30 s** (`Cswap.Cached`, 2026-11-27): `cswap list` takes seconds and each window row
+  carries its account's label and 5h/7d %. A failed read keeps the last good list. This is cswap only; the rule
+  below is about tmux. A window's slot is its `@slot` option, set by `Tmux.create`, so a rename keeps it.
 - **tmux is the truth, nothing is cached.** `Tmux.list()` runs `tmux` every time a screen is drawn; the
   only state held is `Activity` (the last hook per window), and losing it costs a badge.
 - **A phone attaches to a view, not to the session** (`Tmux.openView`): a grouped session with its own

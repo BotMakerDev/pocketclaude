@@ -63,6 +63,8 @@ public final class Routes {
     private final Ntfy ntfy;
     private final Dirs dirs;
     private final String version;
+    private final Cswap.Cached accounts =
+            new Cswap.Cached(Cswap::list, java.time.Duration.ofSeconds(30), System::nanoTime);
     private final Map<WsContext, Terminal> terminals = new ConcurrentHashMap<>();
     private final Map<WsContext, Integer> attachedWindow = new ConcurrentHashMap<>();
     private final List<WsContext> eventSockets = new ArrayList<>();
@@ -290,6 +292,16 @@ public final class Routes {
         row.put("index", window.index());
         row.put("name", window.name());
         row.put("command", window.command());
+        row.put("slot", window.slot());
+        if (!window.slot().isEmpty()) {
+            accounts.get().stream().filter(a -> a.slot().equals(window.slot())).findFirst().ifPresent(a -> {
+                Map<String, Object> account = new LinkedHashMap<>();
+                account.put("label", a.label());
+                account.put("fiveHour", a.fiveHour());
+                account.put("sevenDay", a.sevenDay());
+                row.put("account", account);
+            });
+        }
         row.put("state", activity.stateOf(window).id());
         activity.of(window.index()).ifPresent(e -> {
             row.put("message", e.message());

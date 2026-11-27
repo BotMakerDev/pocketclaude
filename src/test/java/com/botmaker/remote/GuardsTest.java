@@ -58,7 +58,7 @@ class GuardsTest {
         Activity activity = new Activity();
         List<Activity.Event> heard = new ArrayList<>();
         activity.listen(heard::add);
-        Tmux.Window running = new Tmux.Window(2, "x", "node", false);
+        Tmux.Window running = new Tmux.Window(2, "x", "node", false, "");
 
         assertEquals(Activity.State.RUNNING, activity.stateOf(running), "nothing heard yet");
         assertTrue(activity.hook(2, "Stop", "done").isPresent());
@@ -73,7 +73,7 @@ class GuardsTest {
     void aWindowWithoutClaudeIsIdleWhateverTheHooksSaid() {
         Activity activity = new Activity();
         activity.hook(1, "Notification", "permission?");
-        assertEquals(Activity.State.IDLE, activity.stateOf(new Tmux.Window(1, "x", "bash", false)));
+        assertEquals(Activity.State.IDLE, activity.stateOf(new Tmux.Window(1, "x", "bash", false, "")));
     }
 
     @Test
@@ -97,6 +97,27 @@ class GuardsTest {
             assertTrue(joined.contains("set-option " + option), option);
         }
         assertFalse(joined.contains("-g"), "a global option would lock the desktop's terminal too");
+    }
+
+    @Test
+    void cswapUsageIsReadOncePerTtlAndAFailedReadKeepsTheLastGoodList() {
+        java.util.concurrent.atomic.AtomicLong clock = new java.util.concurrent.atomic.AtomicLong();
+        java.util.concurrent.atomic.AtomicInteger reads = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicReference<List<Cswap.Account>> next =
+                new java.util.concurrent.atomic.AtomicReference<>(List.of(new Cswap.Account("1", "me", 10, 20, true)));
+        Cswap.Cached cached = new Cswap.Cached(() -> {
+            reads.incrementAndGet();
+            return next.get();
+        }, java.time.Duration.ofSeconds(30), clock::get);
+
+        assertEquals(1, cached.get().size());
+        cached.get();
+        assertEquals(1, reads.get(), "a second ask inside the ttl is served from memory");
+
+        clock.addAndGet(java.time.Duration.ofSeconds(31).toNanos());
+        next.set(List.of());
+        assertEquals(1, cached.get().size(), "cswap failing must not blank every header");
+        assertEquals(2, reads.get());
     }
 
     @Test

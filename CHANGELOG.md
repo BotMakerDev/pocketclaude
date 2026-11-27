@@ -22,6 +22,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Each window in `GET /api/sessions` names its account**: `slot` (kept in the window's `@slot` option, so a rename
+  keeps it; empty for a window not opened here) and `account {label, fiveHour, sevenDay}`. `cswap list` is read at
+  most every 30 s, and a failed read keeps the last good list.
 - `POST /api/sessions/{i}/live` leaves copy-mode when the window is in it and does nothing otherwise (`if-shell -F
   '#{pane_in_mode}'`), so the app's ⤓ never sends `Escape` or `q` into Claude.
 - `tools/lab.sh`: a throwaway tmux server and a phone-style view of it, to try what each keystroke does. It shows

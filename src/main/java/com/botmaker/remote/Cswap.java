@@ -6,6 +6,8 @@ package com.botmaker.remote;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -51,6 +53,38 @@ public final class Cswap {
     public static List<Account> list() {
         Proc listed = Proc.run(TIMEOUT, "cswap", "list");
         return listed.ok() ? parse(listed.out()) : List.of();
+    }
+
+    /**
+     * {@link #list()} kept for a while. {@code cswap list} reads each account's usage and can take seconds, and a
+     * sessions list asks for it on every draw. Usage moves in minutes, so the label's % may be this old. tmux is not
+     * cached (see {@link Tmux}); this is cswap, which has no second source to disagree with.
+     */
+    public static final class Cached {
+        private final Supplier<List<Account>> source;
+        private final long ttlNanos;
+        private final LongSupplier nanos;
+        private List<Account> held = List.of();
+        private long at;
+        private boolean filled;
+
+        public Cached(Supplier<List<Account>> source, Duration ttl, LongSupplier nanos) {
+            this.source = source;
+            this.ttlNanos = ttl.toNanos();
+            this.nanos = nanos;
+        }
+
+        public synchronized List<Account> get() {
+            long now = nanos.getAsLong();
+            if (!filled || now - at >= ttlNanos) {
+                List<Account> fresh = source.get();
+                // A failed read (empty) keeps the last good list rather than blanking every header.
+                if (!fresh.isEmpty() || !filled) held = fresh;
+                filled = true;
+                at = now;
+            }
+            return held;
+        }
     }
 
     static List<Account> parse(String text) {
