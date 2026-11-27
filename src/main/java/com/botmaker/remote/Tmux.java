@@ -88,7 +88,17 @@ public final class Tmux {
      * swapped under them because a phone opened another.
      */
     public static Optional<Window> create(String slot, String name, Path cwd) {
-        Proc made = Proc.run(TIMEOUT, createCommand(sessionExists(), slot, name, cwd).toArray(String[]::new));
+        return create(slot, name, cwd, false);
+    }
+
+    /**
+     * As {@link #create(String, String, Path)}; with {@code continueSession} Claude starts as {@code claude
+     * --continue}, which resumes the directory's latest conversation. {@code cswap run} shares every account's
+     * {@code projects/} by default, so the conversation of another account's window is found.
+     */
+    public static Optional<Window> create(String slot, String name, Path cwd, boolean continueSession) {
+        Proc made = Proc.run(TIMEOUT,
+                createCommand(sessionExists(), slot, name, cwd, continueSession).toArray(String[]::new));
         if (!made.ok()) return Optional.empty();
         String printed = made.out().trim();
         try {
@@ -105,12 +115,25 @@ public final class Tmux {
      * none. {@code -c} is where Claude starts — the directory the phone picked, already checked by {@link Dirs}.
      */
     static List<String> createCommand(boolean sessionExists, String slot, String name, Path cwd) {
+        return createCommand(sessionExists, slot, name, cwd, false);
+    }
+
+    static List<String> createCommand(boolean sessionExists, String slot, String name, Path cwd,
+            boolean continueSession) {
         String windowName = name == null || name.isBlank() ? "account " + slot : name;
         List<String> command = new ArrayList<>(sessionExists
                 ? List.of("tmux", "new-window", "-d", "-P", "-F", "#{window_index}", "-t", SESSION)
                 : List.of("tmux", "new-session", "-d", "-P", "-F", "#{window_index}", "-s", SESSION));
         command.addAll(List.of("-c", cwd.toString(), "-n", windowName, "--", "cswap", "run", slot, "--", "claude"));
+        if (continueSession) command.add("--continue");
         return command;
+    }
+
+    /** The directory a window's pane is in, or empty when tmux has no such window. */
+    public static Optional<Path> paneDir(int index) {
+        Proc asked = Proc.run(TIMEOUT, "tmux", "display-message", "-p", "-t", target(index), "#{pane_current_path}");
+        String out = asked.out().trim();
+        return asked.ok() && !out.isEmpty() ? Optional.of(Path.of(out)) : Optional.empty();
     }
 
     /** Closes a window; whatever ran in it is gone. False when tmux refused (no such window). */

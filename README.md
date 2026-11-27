@@ -14,6 +14,7 @@ whichever it likes. Nothing switches, so nothing disconnects.
 |---|---|
 | `GET /api/sessions` | the tmux windows in session `claude`, each with `running` / `waiting` / `idle`, its `slot`, and that account's `label`, `fiveHour` and `sevenDay` usage % (cswap read at most every 30 s) |
 | `POST /api/sessions {slot, cwd}` | open a window running Claude under that `cswap` account, started in `cwd` (a directory under home; home when blank) |
+| `POST /api/sessions {slot, continue: true, from: i}` | the same conversation under another account: a new window on `claude --continue` in window `i`'s directory; window `i` keeps running |
 | `DELETE /api/sessions/{i}` | close one |
 | `GET /api/dirs?path=` | a directory's visible sub-directories, under home only (symlinks resolved) |
 | `GET /api/dirs/recent` | the directories sessions started in, newest first (kept beside the token as `recent-dirs`) |

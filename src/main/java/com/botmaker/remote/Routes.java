@@ -106,12 +106,24 @@ public final class Routes {
                 ctx.status(HttpStatus.BAD_REQUEST).json(Map.of("error", "slot is required"));
                 return;
             }
-            Optional<java.nio.file.Path> cwd = dirs.resolve(body.path("cwd").asText(""));
+            // "continue" + "from": the same conversation under another account, in the directory window `from`
+            // is in. cwd, when given, wins; either way the directory must be under home.
+            boolean continued = body.path("continue").asBoolean(false);
+            String requested = body.path("cwd").asText("");
+            if (continued && requested.isBlank() && body.hasNonNull("from")) {
+                OptionalInt from = windowIndex(body.get("from").asText());
+                if (from.isEmpty()) {
+                    ctx.status(HttpStatus.BAD_REQUEST).json(Map.of("error", "from is not a window index"));
+                    return;
+                }
+                requested = Tmux.paneDir(from.getAsInt()).map(java.nio.file.Path::toString).orElse("");
+            }
+            Optional<java.nio.file.Path> cwd = dirs.resolve(requested);
             if (cwd.isEmpty()) {
                 ctx.status(HttpStatus.BAD_REQUEST).json(Map.of("error", "cwd is not a directory under " + dirs.home()));
                 return;
             }
-            Optional<Tmux.Window> made = Tmux.create(slot, body.path("name").asText(""), cwd.get());
+            Optional<Tmux.Window> made = Tmux.create(slot, body.path("name").asText(""), cwd.get(), continued);
             if (made.isEmpty()) {
                 ctx.status(HttpStatus.BAD_GATEWAY).json(Map.of("error", "tmux could not open a window"));
                 return;

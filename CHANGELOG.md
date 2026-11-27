@@ -22,6 +22,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **`POST /api/sessions {slot, continue: true, from: <window>}` continues a conversation under another account**:
+  a new window runs `cswap run <slot> -- claude --continue` in the directory window `from` is in (still checked
+  to be under home); the old window keeps running. `cswap run` shares `projects/` across accounts by default
+  (`run.shareHistory`), which is what lets `--continue` find the conversation.
 - **Each window in `GET /api/sessions` names its account**: `slot` (kept in the window's `@slot` option, so a rename
   keeps it; empty for a window not opened here) and `account {label, fiveHour, sevenDay}`. `cswap list` is read at
   most every 30 s, and a failed read keeps the last good list.

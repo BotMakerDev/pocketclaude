@@ -102,6 +102,14 @@ class DirsTest {
     }
 
     @Test
+    void aContinuedWindowRunsClaudeWithContinue() {
+        List<String> command = Tmux.createCommand(true, "3", "other", Path.of("/home/me/p"), true);
+        assertEquals(List.of("cswap", "run", "3", "--", "claude", "--continue"),
+                command.subList(command.size() - 6, command.size()));
+        assertEquals("claude", Tmux.createCommand(true, "3", "other", Path.of("/home/me/p")).getLast());
+    }
+
+    @Test
     void onlyThePhonesViewTurnsTheMouseOn() {
         assertArrayEquals(new String[] {"tmux", "attach-session", "-t", "claude-view-x",
                         ";", "set-option", "destroy-unattached", "on",
