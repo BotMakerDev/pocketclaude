@@ -5,7 +5,7 @@ All notable changes to `pocketclaude` (until 2026-11-27 `botmaker-remote-server`
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this module uses
 [semantic versioning](https://semver.org/). `sluice release` refuses to cut a version with no section here.
 
-## [Unreleased]
+## [0.5.0] — 2026-11-30
 
 ### Fixed
 
