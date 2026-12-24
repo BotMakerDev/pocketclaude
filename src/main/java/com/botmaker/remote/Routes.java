@@ -83,11 +83,10 @@ public final class Routes {
             if (!needsToken(ctx.method())) return;
             if (!token.matches(tokenOf(ctx))) throw new UnauthorizedResponse("bad or missing token");
         });
-        app.wsBefore(ws -> ws.onConnect(ctx -> {
-            if (!token.matches(ctx.queryParam("token"))) {
-                ctx.closeSession(4401, "bad or missing token");
-            }
-        }));
+        // Before the upgrade, so a route's handlers only ever see a socket that gave the token.
+        app.wsBeforeUpgrade(ctx -> {
+            if (!token.matches(ctx.queryParam("token"))) throw new UnauthorizedResponse("bad or missing token");
+        });
 
         app.get("/api/status", ctx -> ctx.json(Map.of(
                 "version", version,

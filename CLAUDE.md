@@ -82,7 +82,9 @@ one service. It is a **user** unit and the package enables nothing: this program
   in step. `tools/hook-test.sh` checks the hook's JSON with a fake `tmux` and `curl`.
 - **`send`'s `key` is a closed set** (`PhoneKey`, 2026-11-27): `tmux send-keys` takes any key name, a prefix
   included, so an open string would let a request do what a locked view must not. Typed text goes through
-  `Tmux.type`, literally.
+  `Tmux.type`, literally, after the window left its scrolled-back view.
+- **A WebSocket's token is checked in `wsBeforeUpgrade`** (2026-12-24, `SocketTokenTest`): the handshake is answered 401.
+  The test's server is on the loopback and its terminal windows are never numbers, so it reaches no tmux.
 
 ## Building
 

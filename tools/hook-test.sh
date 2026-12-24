@@ -20,13 +20,20 @@ echo 3
 EOF
 cat > "$work/bin/curl" <<'EOF'
 #!/bin/sh
-while [ $# -gt 0 ]; do [ "$1" = "-d" ] && { printf '%s' "$2" > "$BODY_FILE"; break; }; shift; done
+printf '%s\n' "$@" > "$BODY_FILE.args"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -d) printf '%s' "$2" > "$BODY_FILE" ;;
+    -H) case "$2" in @*) cat "${2#@}" ;; *) printf '%s\n' "$2" ;; esac >> "$BODY_FILE.headers" ;;
+  esac
+  shift
+done
 EOF
 chmod +x "$work/bin/tmux" "$work/bin/curl"
 
 fail=0
 check() {   # check <label> <stdin json> <expected event> <expected message>
-  rm -f "$work/body"
+  rm -f "$work/body" "$work/body.args" "$work/body.headers"
   printf '%s' "$2" | env PATH="$work/bin:$PATH" TMUX_PANE=%1 BOTMAKER_REMOTE_TOKEN_FILE="$work/token" \
       BODY_FILE="$work/body" "$here/claude-hook.sh" Stop
   local event message window
@@ -44,4 +51,11 @@ check "newline and tab"  '{"hook_event_name":"Notification","message":"a\nb\tc"}
 check "backslash"        '{"hook_event_name":"Notification","message":"C:\\temp"}'       Notification 'C:\temp'
 check "no message"       '{"hook_event_name":"Stop"}'                                    Stop ""
 check "not json"         'garbage'                                                       Stop ""
+
+# The last check's curl: the token reached it as a header, read from a file rather than given as an argument.
+if grep -qx 'X-Botmaker-Token: secret-token' "$work/body.headers" && ! grep -q 'secret-token' "$work/body.args"; then
+  echo "ok   token header"
+else
+  echo "FAIL token header: missing, or among curl's arguments"; fail=1
+fi
 exit $fail

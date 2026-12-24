@@ -5,6 +5,16 @@ All notable changes to `pocketclaude` (until 2026-11-27 `botmaker-remote-server`
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this module uses
 [semantic versioning](https://semver.org/). `sluice release` refuses to cut a version with no section here.
 
+## [Unreleased]
+
+### Fixed
+
+- **Update the server**: this version is needed to stay safe on a shared network.
+- **`POST /api/sessions/{i}/send` with a text returns a scrolled-back window to the live screen first**, so the reply
+  reaches Claude.
+- `botmaker-remote-hook` gives curl the token through a pipe. A computer that runs `tools/install.sh` needs it run
+  again, and the service restarted, to have this version.
+
 ## [0.5.0] — 2026-11-30
 
 ### Fixed

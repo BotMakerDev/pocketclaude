@@ -51,8 +51,9 @@ else
   body="{\"event\":\"$event\",\"window\":$window,\"message\":\"$message\"}"
 fi
 
+# The token goes through a pipe, never on a command line; printf is bash's own.
 curl -s -m 3 -o /dev/null \
-  -H "X-Botmaker-Token: $token" \
+  -H @<(printf 'X-Botmaker-Token: %s\n' "$token") \
   -H "Content-Type: application/json" \
   -d "$body" \
   "http://$host:$port/api/hook" || true

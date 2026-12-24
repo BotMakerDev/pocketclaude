@@ -149,6 +149,18 @@ class ParsingTest {
     }
 
     @Test
+    void aReplyLeavesTheScrolledBackViewBeforeItIsTyped() {
+        List<List<String>> commands = Tmux.typeCommands(3, "/clear", true);
+        assertEquals(3, commands.size());
+        assertEquals(List.of("tmux", "if-shell", "-F", "-t", "claude:3", "#{pane_in_mode}",
+                "copy-mode -q -t claude:3"), commands.get(0));
+        assertEquals(List.of("tmux", "send-keys", "-t", "claude:3", "-l", "--", "/clear"), commands.get(1));
+        assertEquals(List.of("tmux", "send-keys", "-t", "claude:3", "Enter"), commands.get(2));
+        assertEquals(2, Tmux.typeCommands(3, "", true).size());
+        assertEquals(2, Tmux.typeCommands(3, "y", false).size());
+    }
+
+    @Test
     void reportedAddressIsTheFirstLineOfTailscaleIp() {
         assertEquals(Optional.of("100.75.38.1"), Tailnet.parseReported("100.75.38.1\n"));
         assertEquals(Optional.empty(), Tailnet.parseReported(""));

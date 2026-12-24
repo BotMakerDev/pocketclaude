@@ -146,25 +146,40 @@ public final class Tmux {
      *
      * <p>{@code -l} sends the text literally, so {@code /clear} is not read as a key name. The specials a
      * quick-reply bar needs ({@code Escape}, {@code C-c}) go through {@link #key(int, String)} instead.
+     *
+     * <p>A window scrolled back returns to the live screen first: copy-mode reads what is typed as its own commands.
      */
     public static boolean type(int index, String text, boolean enter) {
-        if (!text.isEmpty()
-                && !Proc.run(TIMEOUT, "tmux", "send-keys", "-t", target(index), "-l", "--", text).ok()) {
-            return false;
+        for (List<String> command : typeCommands(index, text, enter)) {
+            if (!Proc.run(TIMEOUT, command).ok()) return false;
         }
-        return !enter || Proc.run(TIMEOUT, "tmux", "send-keys", "-t", target(index), "Enter").ok();
+        return true;
+    }
+
+    /** What {@link #type} runs, in order; the first that fails ends it. */
+    static List<List<String>> typeCommands(int index, String text, boolean enter) {
+        List<List<String>> commands = new ArrayList<>();
+        commands.add(leaveScrollCommand(index));
+        if (!text.isEmpty()) commands.add(List.of("tmux", "send-keys", "-t", target(index), "-l", "--", text));
+        if (enter) commands.add(List.of("tmux", "send-keys", "-t", target(index), "Enter"));
+        return commands;
     }
 
     /**
      * Leaves copy-mode (the scrolled-back view) when the window's pane is in it, and does nothing otherwise.
      *
      * <p>Not a key: {@code Escape} or {@code q} sent to a pane that is not in copy-mode land in Claude. The
-     * {@code if-shell -F} asks tmux first, and {@code send-keys -X cancel} is copy-mode's own command, so a pane
-     * at the live screen is left alone. The pane is shared by every view of the window, the phone's included.
+     * {@code if-shell -F} asks tmux first, so a pane at the live screen is left alone, and {@code copy-mode -q} ends
+     * whatever mode the pane is in, the clock and the tree too. The pane is shared by every view of the window, the
+     * phone's included.
      */
     public static boolean leaveScroll(int index) {
-        return Proc.run(TIMEOUT, "tmux", "if-shell", "-F", "-t", target(index), "#{pane_in_mode}",
-                "send-keys -X -t " + target(index) + " cancel").ok();
+        return Proc.run(TIMEOUT, leaveScrollCommand(index)).ok();
+    }
+
+    private static List<String> leaveScrollCommand(int index) {
+        return List.of("tmux", "if-shell", "-F", "-t", target(index), "#{pane_in_mode}",
+                "copy-mode -q -t " + target(index));
     }
 
     /** Presses one tmux key name — {@code Escape}, {@code C-c}, {@code Enter}, {@code Up}. */
