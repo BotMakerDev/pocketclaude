@@ -231,15 +231,19 @@ final class Lanes {
 
     /** What is typed goes to the dialog that is open, not to the prompt. */
     private void noDialog(int n) throws IOException {
-        if (!files.requests(n).isEmpty() || files.at(n, Signal.NOTICE)
-                > Math.max(files.at(n, Signal.PROMPT), files.at(n, Signal.STOP))) {
+        // ASKING first: it goes only once its request is there.
+        long opened = Math.max(files.at(n, Signal.ASKING), files.at(n, Signal.NOTICE));
+        if (!files.requests(n).isEmpty() || opened > Math.max(files.at(n, Signal.PROMPT), files.at(n, Signal.STOP))) {
             throw new Refused("a dialog is open there, which your words would go to: answer it first, or `lanes open "
                     + n + "`");
         }
     }
 
-    private static void type(int n, String text) throws Refused {
-        if (!LaneTmux.type(n, text)) throw new Refused("tmux did not take the text; `lanes open " + n + "`");
+    /** A dialog that opens while the text is pasted would take the Enter for its yes. */
+    private void type(int n, String text) throws IOException {
+        if (!LaneTmux.type(n, text, () -> noDialog(n))) {
+            throw new Refused("tmux did not take the text; `lanes open " + n + "`");
+        }
     }
 
     /** Asks for a smooth end: a lane's after its phase, a session's after its turn. */

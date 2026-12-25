@@ -34,10 +34,13 @@ public final class LaneFiles {
     private static final ObjectMapper JSON =
             new ObjectMapper().configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
-    /** What a session's hooks and commands leave for the loop. */
+    /**
+     * What a session's hooks and commands leave for the loop. {@code ASKING} is there from the moment a permission dialog
+     * opens until its {@link Request} is, which takes a JVM's start.
+     */
     enum Signal {
         STARTED("started.json"), STOP("stop.json"), FAILURE("failure.json"), PROMPT("prompt.json"),
-        NOTICE("notice.json"), IDLE("idle.json"), COMPACTIONS("compactions"), QUESTION("question.json"), DONE("done.json");
+        ASKING("asking"), NOTICE("notice.json"), IDLE("idle.json"), COMPACTIONS("compactions"), QUESTION("question.json"), DONE("done.json");
 
         private final String file;
 

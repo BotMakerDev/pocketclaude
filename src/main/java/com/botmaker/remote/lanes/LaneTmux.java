@@ -63,8 +63,28 @@ final class LaneTmux {
         tmux("set-option", "-t", target(lane), "status-right", "Ctrl-b then d: leave, the lane goes on ");
     }
 
+    /** Looks once more before the Enter, and throws to hold it back. */
+    interface Check {
+        void run() throws IOException;
+    }
+
     /** Pastes {@code text} at the session's prompt and presses Enter. */
     static boolean type(int lane, String text) {
+        return paste(lane, text) && enter(lane);
+    }
+
+    /** The same, with {@code check} between the paste and the Enter. */
+    static boolean type(int lane, String text, Check check) throws IOException {
+        if (!paste(lane, text)) return false;
+        check.run();
+        return enter(lane);
+    }
+
+    private static boolean enter(int lane) {
+        return tmux("send-keys", "-t", target(lane), "Enter").ok();
+    }
+
+    private static boolean paste(int lane, String text) {
         String buffer = session(lane);
         boolean typed = tmux("if-shell", "-F", "-t", target(lane), "#{pane_in_mode}",
                 "copy-mode -q -t " + target(lane)).ok()
@@ -77,7 +97,7 @@ final class LaneTmux {
             Thread.currentThread().interrupt();
             return false;
         }
-        return tmux("send-keys", "-t", target(lane), "Enter").ok();
+        return true;
     }
 
     /** Closes a menu Claude may show; at its prompt it does nothing. */

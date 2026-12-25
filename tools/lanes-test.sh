@@ -230,6 +230,14 @@ api lanes/1/answer '{"asked": 1, "words": ["yes"]}' | grep -q "not seen" || fail
 api lanes/1/answer "{\"asked\": $(api work | jq '.[0].requests[0].asked'), \"words\": [\"no\", \"\"]}" >/dev/null
 decided .behavior deny
 waits work '.[0] | .state == "YOUR_TURN" and .requests == []'
+asking="$work/state/botmaker/lanes/1/asking"
+[ ! -e "$asking" ] || fail "a request that is there still shows as opening"
+sleep 0.1; : > "$asking"
+api lanes/1/say '{"text": "too early"}' | jq -e .error >/dev/null || fail "a message went to a dialog that was opening"
+rm "$asking"
+(sleep 0.2; : > "$asking") & api lanes/1/say '{"text": "at the same time"}' | jq -e .error >/dev/null \
+  || fail "the Enter went to a dialog that opened during the paste"
+wait $!; rm "$asking"
 [ "$(api lanes/1/changes | jq .git)" = true ] || fail "no changes were shown"
 api lanes/1/stop '{}' >/dev/null
 waits work '.[0].over'

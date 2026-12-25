@@ -41,6 +41,7 @@ final class PermissionHook {
         Runtime.getRuntime().addShutdownHook(new Thread(this::close));
         files.clearReply(n, process);
         files.save(n, request);
+        files.clear(n, Signal.ASKING);
 
         if (review) {
             Reviewer.Verdict verdict = Reviewer.review(files.run(n).account(), model, asked.path("cwd").asText(lane.dir()),
