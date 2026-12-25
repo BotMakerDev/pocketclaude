@@ -25,7 +25,9 @@ token="$(head -n1 "$token_file")"
 host="$(ip -4 -o addr show tailscale0 2>/dev/null | sed -n 's/.*inet \([0-9.]*\)\/.*/\1/p' | head -n1)"
 [ -n "$host" ] || host="127.0.0.1"
 
-window="$(tmux display-message -p -t "$TMUX_PANE" '#{window_index}' 2>/dev/null)" || exit 0
+# Asked of the session `claude` by name: a phone's view holds the window too, and tmux would answer for either.
+# The colon matters: without it, tmux first looks for a window of that name in the caller's own session.
+window="$(tmux list-panes -s -t '=claude:' -f "#{==:#{pane_id},$TMUX_PANE}" -F '#{window_index}' 2>/dev/null)" || exit 0
 [ -n "$window" ] || exit 0
 
 input="$(cat 2>/dev/null || true)"

@@ -9,6 +9,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A phone's terminal shows its own window and no other.** Its view holds only that window. When the window closes the
+  view ends, and the terminal's WebSocket closes with 4404; it does so too for a window that is already closed.
+- `botmaker-remote-hook` reports a window's index in the session `claude`, and nothing for a Claude in another tmux
+  session.
 - **Update the server**: this version is needed to stay safe on a shared network.
 - **`POST /api/sessions/{i}/send` with a text returns a scrolled-back window to the live screen first**, so the reply
   reaches Claude.

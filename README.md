@@ -149,9 +149,9 @@ tmux new -d -s claude -n main 'cswap run 1 -- claude'       # one window per acc
 tmux new-window -t claude -n other 'cswap run 2 -- claude'    # … the app's ＋ button does the same
 ```
 
-The phone attaches through a **grouped session** of its own (`tmux new-session -t claude`), so opening
-window 2 on the phone does not swap the desktop terminal to window 2; the view is destroyed when the
-phone detaches.
+The phone attaches through a **session of its own** that holds only the window it opened (`tmux link-window`),
+so opening window 2 on the phone does not swap the desktop terminal to window 2. The view is destroyed when the
+phone detaches, and ends when the window closes: the app then goes back to the list and says so.
 
 ## Releasing
 

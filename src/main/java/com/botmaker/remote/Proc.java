@@ -21,6 +21,11 @@ public record Proc(int exit, String out) {
         return exit == 0;
     }
 
+    /** Whether the command itself answered no. False when it worked, and when it never started or never finished. */
+    public boolean refused() {
+        return exit > 0;
+    }
+
     public static Proc run(Duration timeout, String... command) {
         return run(timeout, List.of(command));
     }

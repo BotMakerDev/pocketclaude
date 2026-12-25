@@ -54,8 +54,13 @@ one service. It is a **user** unit and the package enables nothing: this program
   below is about tmux. A window's slot is its `@slot` option, set by `Tmux.create`, so a rename keeps it.
 - **tmux is the truth, nothing is cached.** `Tmux.list()` runs `tmux` every time a screen is drawn; the
   only state held is `Activity` (the last hook per window), and losing it costs a badge.
-- **A phone attaches to a view, not to the session** (`Tmux.openView`): a grouped session with its own
-  current window, `destroy-unattached` set *after* attaching (set before, tmux destroys it on the spot).
+- **A phone attaches to a view, not to the session** (`Tmux.openView`): a session of its own that holds only
+  that window, linked by tmux's id (`@3`) at the index it has in `claude`, `destroy-unattached` set *after* attaching
+  (set before, tmux destroys it on the spot). Never a grouped session (until 2026-12-25): it holds every window, so
+  tmux moves it to another one when its own closes. A window that closes ends its view, and the socket closes with
+  4404; an attach that ends with the window still open closes it with 1000. 4404 is final for the app, so it is sent
+  only when tmux said the window is missing (`Proc.refused`), never when tmux did not answer (1011). A window can be in two sessions, so a
+  script that wants its index asks the session `claude` by name (`tools/claude-hook.sh`).
 - **The wire interprets nothing** (`Terminal`): bytes both ways; xterm.js on the phone is the terminal.
 - **The phone's view is locked** (2026-11-27, `Tmux.attachCommand`): `prefix` and `prefix2` `None` and `status off`,
   session options set after attaching, never `-g`. A keystroke from the phone is then never a tmux command, so it
@@ -73,12 +78,12 @@ one service. It is a **user** unit and the package enables nothing: this program
   the same file. The one request let through is a CORS preflight (`Routes.needsToken`), which cannot carry
   it and reaches no route; CORS is granted to the app's WebView origin `https://localhost` only
   (`Routes.APP_ORIGIN`), never to any host (2026-09-29: without it every fetch read as "Failed to fetch").
-- Tests spawn no process. `ParsingTest` holds the text formats read (tmux, cswap, ip addr and route, `ss`,
+- Only `TmuxTest` spawns a process: a real tmux on the `TMUX_TMPDIR` the pom gives the tests, under `target`, and with
+  no `TMUX`. It skips itself without them, so a run from an IDE never reaches the operator's `claude`. `ParsingTest` holds the text formats read (tmux, cswap, ip addr and route, `ss`,
   `tailscale status --json`) and the option parsing;
-  `GuardsTest` the token and the activity state. Anything that needs tmux is checked by hand with the
-  WebSocket script in the phase recap, not by a test that fails on CI for lack of a terminal. **`tools/lab.sh`
-  is that check for the phone's view** (2026-11-27): a throwaway tmux server on its own `TMUX_TMPDIR`, never the
-  operator's `claude`; run it after any change to `Tmux.attachCommand`, and keep its copy of the attach command
+  `GuardsTest` the token and the activity state. **`tools/lab.sh`
+  checks what keys do to the phone's view** (2026-11-27): a throwaway tmux server on its own `TMUX_TMPDIR`, never the
+  operator's `claude`; run it after any change to `Tmux.openView` or `Tmux.attachCommand`, and keep its copy of the attach command
   in step. `tools/hook-test.sh` checks the hook's JSON with a fake `tmux` and `curl`.
 - **`send`'s `key` is a closed set** (`PhoneKey`, 2026-11-27): `tmux send-keys` takes any key name, a prefix
   included, so an open string would let a request do what a locked view must not. Typed text goes through

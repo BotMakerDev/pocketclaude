@@ -33,6 +33,13 @@ class ParsingTest {
     }
 
     @Test
+    void onlyACommandThatAnsweredHasRefused() {
+        assertTrue(new Proc(1, "can't find window: @3").refused());
+        assertFalse(new Proc(0, "").refused());
+        assertFalse(new Proc(-1, "tmux did not finish within 10s").refused());
+    }
+
+    @Test
     void cswapAccountsCarrySlotLabelAndUsage() {
         List<Cswap.Account> accounts = Cswap.parse("""
                 Accounts:

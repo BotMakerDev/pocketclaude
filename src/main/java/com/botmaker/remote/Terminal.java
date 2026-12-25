@@ -12,6 +12,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
@@ -26,11 +27,19 @@ import java.util.function.Consumer;
  */
 public final class Terminal implements AutoCloseable {
 
-    private final String view;
+    /** Why an attach ended. */
+    public enum Ending {
+        /** The window is still open: the phone went away, or somebody detached it. */
+        DETACHED,
+        /** The window is gone, and attaching to its index again would show another one or none. */
+        WINDOW_CLOSED
+    }
+
+    private final Tmux.View view;
     private final PtyProcess process;
     private final OutputStream input;
 
-    private Terminal(String view, PtyProcess process) {
+    private Terminal(Tmux.View view, PtyProcess process) {
         this.view = view;
         this.process = process;
         this.input = process.getOutputStream();
@@ -38,35 +47,37 @@ public final class Terminal implements AutoCloseable {
 
     /**
      * Attaches to window {@code index} at {@code cols}×{@code rows}, delivering output to {@code sink} and
-     * calling {@code exited} once the attach ends (the window was killed, or the phone detached).
+     * telling {@code ended} why once the attach ends. Empty when there is no such window.
      */
-    public static Terminal attach(int index, int cols, int rows, Consumer<byte[]> sink, Runnable exited)
-            throws IOException {
-        String view = Tmux.openView(index).orElseThrow(() -> new IOException("tmux could not open window " + index));
+    public static Optional<Terminal> attach(int index, int cols, int rows, Consumer<byte[]> sink,
+            Consumer<Ending> ended) throws IOException {
+        Optional<Tmux.View> opened = Tmux.openView(index);
+        if (opened.isEmpty()) return Optional.empty();
+        Tmux.View view = opened.get();
         Map<String, String> env = new HashMap<>(System.getenv());
         env.put("TERM", "xterm-256color");
         env.put("COLORTERM", "truecolor");
         env.put("LANG", env.getOrDefault("LANG", "C.UTF-8"));
         PtyProcess process;
         try {
-            process = new PtyProcessBuilder(Tmux.attachCommand(view))
+            process = new PtyProcessBuilder(Tmux.attachCommand(view.session()))
                     .setEnvironment(env)
                     .setInitialColumns(Math.max(cols, 20))
                     .setInitialRows(Math.max(rows, 5))
                     .setRedirectErrorStream(true)
                     .start();
         } catch (IOException e) {
-            Tmux.closeView(view);
+            Tmux.closeView(view.session());
             throw e;
         }
         Terminal terminal = new Terminal(view, process);
-        Thread reader = new Thread(() -> terminal.pump(sink, exited), "pty-" + view);
+        Thread reader = new Thread(() -> terminal.pump(sink, ended), "pty-" + view.session());
         reader.setDaemon(true);
         reader.start();
-        return terminal;
+        return Optional.of(terminal);
     }
 
-    private void pump(Consumer<byte[]> sink, Runnable exited) {
+    private void pump(Consumer<byte[]> sink, Consumer<Ending> ended) {
         byte[] buffer = new byte[8192];
         try (InputStream out = process.getInputStream()) {
             int n;
@@ -80,7 +91,7 @@ public final class Terminal implements AutoCloseable {
         } catch (IOException e) {
             // The PTY closed under us — the same as EOF.
         } finally {
-            exited.run();
+            ended.accept(view.windowOpen() ? Ending.DETACHED : Ending.WINDOW_CLOSED);
         }
     }
 
@@ -107,6 +118,6 @@ public final class Terminal implements AutoCloseable {
             // Closing anyway.
         }
         process.destroy();
-        Tmux.closeView(view);
+        Tmux.closeView(view.session());
     }
 }

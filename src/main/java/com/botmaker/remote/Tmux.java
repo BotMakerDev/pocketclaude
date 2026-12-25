@@ -3,6 +3,7 @@
 
 package com.botmaker.remote;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -188,22 +189,65 @@ public final class Tmux {
     }
 
     /**
-     * A private view of the session for one phone, looking at window {@code index}.
+     * A private view of window {@code index} for one phone; empty when there is no such window.
      *
      * <p><b>Not {@code tmux attach -t claude}.</b> Every client attached to one session shares its current
-     * window, so a phone opening window 2 would swap the desktop terminal to window 2 as well. A
-     * <em>grouped</em> session ({@code new-session -t claude}) shares the windows and keeps its own current
-     * one, and {@code destroy-unattached} lets tmux remove it the moment the phone detaches — so a phone
-     * that vanishes mid-session leaves nothing behind. The attach command for the PTY is
-     * {@code tmux attach -t <the view>}.
+     * window, so a phone opening window 2 would swap the desktop terminal to window 2 as well. The view is a
+     * session of its own that holds that one window, linked by its id: when the window closes, the view has none
+     * left and ends with it. A <em>grouped</em> session ({@code new-session -t claude}) holds them all, and tmux
+     * moves it to another window when its own one closes. {@code destroy-unattached} lets tmux remove the view the
+     * moment the phone detaches, so a phone that vanishes mid-session leaves nothing behind. The attach command
+     * for the PTY is {@code tmux attach -t <the view>}.
+     *
+     * @throws IOException when tmux could not make the view although the window is there
      */
-    public static Optional<String> openView(int index) {
-        String view = SESSION + "-view-" + Long.toUnsignedString(System.nanoTime(), 36);
-        if (!Proc.run(TIMEOUT, "tmux", "new-session", "-d", "-t", SESSION, "-s", view).ok()) {
-            return Optional.empty();
+    public static Optional<View> openView(int index) throws IOException {
+        Optional<String> window = windowId(index);
+        if (window.isEmpty()) return Optional.empty();
+        View view = new View(SESSION + "-view-" + Long.toUnsignedString(System.nanoTime(), 36), window.get());
+        // The same index in both sessions, so tmux names the window alike whichever one it is asked through.
+        String place = view.session() + ":" + index;
+        List<List<String>> steps = List.of(
+                // tmux makes no session without a window: this one runs nothing of the user's, and goes below.
+                List.of("tmux", "new-session", "-d", "-s", view.session(), "sleep 60"),
+                List.of("tmux", "link-window", "-k", "-s", view.windowId(), "-t", place),
+                List.of("tmux", "kill-window", "-a", "-t", place));
+        for (List<String> step : steps) {
+            Proc ran = Proc.run(TIMEOUT, step);
+            if (ran.ok()) continue;
+            closeView(view.session());
+            if (!view.windowOpen()) return Optional.empty();
+            throw new IOException("tmux could not show window " + index + ": " + ran.out().trim());
         }
-        Proc.run(TIMEOUT, "tmux", "select-window", "-t", view + ":" + index);
         return Optional.of(view);
+    }
+
+    /**
+     * A view {@link #openView} made.
+     *
+     * @param session  the view's own tmux session
+     * @param windowId tmux's id of the window it shows ({@code @3}), which no other window ever takes
+     */
+    public record View(String session, String windowId) {
+
+        /** Whether the window it shows is still open; a tmux that does not answer has not said it closed. */
+        public boolean windowOpen() {
+            return !Proc.run(TIMEOUT, "tmux", "list-panes", "-t", windowId).refused();
+        }
+    }
+
+    /**
+     * tmux's id of the window at {@code index}, or empty when there is none. Asked of the list, not of a target:
+     * tmux reads {@code claude:7} as a window named 7 when no window has that index.
+     *
+     * @throws IOException when tmux did not answer; no session at all is an answer, and an empty one
+     */
+    private static Optional<String> windowId(int index) throws IOException {
+        Proc listed = Proc.run(TIMEOUT, "tmux", "list-windows", "-t", SESSION,
+                "-f", "#{==:#{window_index}," + index + "}", "-F", "#{window_id}");
+        if (!listed.ok() && !listed.refused()) throw new IOException(listed.out());
+        String id = listed.out().trim();
+        return listed.ok() && !id.isEmpty() ? Optional.of(id) : Optional.empty();
     }
 
     /** Removes a view {@link #openView} made; harmless when tmux already destroyed it. */
@@ -219,7 +263,7 @@ public final class Tmux {
      * (found the hard way — the first attach ended with "detached" a millisecond in).
      *
      * <p>{@code mouse on} is set on the view the same way, and so only on the phone's view: {@code mouse} is a
-     * session option, and a grouped session keeps its own. It makes tmux ask the phone's terminal for mouse
+     * session option, and each session keeps its own. It makes tmux ask the phone's terminal for mouse
      * reports, so a wheel report (the app turns a finger drag into one) scrolls the pane's history in
      * copy-mode. Without it Claude Code's output could not be scrolled at all: tmux draws on the alternate
      * screen, which has no scrollback of its own. A desktop client on {@code claude} keeps its own setting.

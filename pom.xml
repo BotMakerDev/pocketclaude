@@ -94,6 +94,15 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.2.5</version>
+                <configuration>
+                    <!-- TmuxTest runs a real tmux: a server of its own, never the operator's `claude` session. -->
+                    <environmentVariables>
+                        <TMUX_TMPDIR>${project.build.directory}/tmux</TMUX_TMPDIR>
+                    </environmentVariables>
+                    <excludedEnvironmentVariables>
+                        <excludedEnvironmentVariable>TMUX</excludedEnvironmentVariable>
+                    </excludedEnvironmentVariables>
+                </configuration>
             </plugin>
             <!-- The executable jar, `all` classifier: what the GitHub Release carries and what the systemd
                  unit runs. -->

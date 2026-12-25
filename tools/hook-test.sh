@@ -16,7 +16,8 @@ mkdir -p "$work/bin"
 printf 'secret-token\n' > "$work/token"
 cat > "$work/bin/tmux" <<'EOF'
 #!/bin/sh
-echo 3
+# Answers only the question the hook has to ask: this pane, in the session `claude`.
+[ "$*" = "list-panes -s -t =claude: -f #{==:#{pane_id},%1} -F #{window_index}" ] && echo 3
 EOF
 cat > "$work/bin/curl" <<'EOF'
 #!/bin/sh

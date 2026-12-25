@@ -9,7 +9,7 @@
 # A second throwaway tmux server (prefix off) hosts a pane running `tmux attach` on that view: typing into
 # that pane reaches the view through a PTY, as the phone's xterm.js does.
 #
-# Run it after any change to Tmux.attachCommand; every row prints what a key did. A locked view answers
+# Run it after any change to Tmux.openView or Tmux.attachCommand; every row prints what a key did. A locked view answers
 # "window 0, 1 client, view alive, copy-mode no, windows 2" to every key.
 #
 #   tools/lab.sh            # report
@@ -30,8 +30,9 @@ phone() { TMUX_TMPDIR="$phonedir" tmux -f /dev/null "$@"; }
 TMUX_TMPDIR="$labdir" tmux -f /dev/null new-session -d -s claude -n a -x 100 -y 30 'sleep 3000'
 lab new-window -d -t claude -n b 'sleep 3000'
 view="claude-view-lab"
-lab new-session -d -t claude -s "$view"
-lab select-window -t "$view:0"
+lab new-session -d -s "$view" 'sleep 60'
+lab link-window -k -s "$(lab display-message -p -t claude:0 '#{window_id}')" -t "$view:0"
+lab kill-window -a -t "$view:0"
 
 # The attach command of Tmux.attachCommand, kept in step by hand: a lab that passes while the server is open
 # has drifted (compare `grep -n -A8 'String\[\] attachCommand' src/main/java/com/botmaker/remote/Tmux.java`).

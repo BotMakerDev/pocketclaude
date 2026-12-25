@@ -243,18 +243,27 @@ public final class Routes {
                 int cols = intParam(ctx.queryParam("cols"), 80);
                 int rows = intParam(ctx.queryParam("rows"), 24);
                 try {
-                    Terminal terminal = Terminal.attach(index, cols, rows,
+                    Optional<Terminal> terminal = Terminal.attach(index, cols, rows,
                             bytes -> {
                                 if (ctx.session.isOpen()) ctx.send(ByteBuffer.wrap(bytes));
                             },
-                            () -> {
-                                if (ctx.session.isOpen()) ctx.closeSession(1000, "detached");
+                            ending -> {
+                                if (!ctx.session.isOpen()) return;
+                                switch (ending) {
+                                    case DETACHED -> ctx.closeSession(1000, "detached");
+                                    case WINDOW_CLOSED -> ctx.closeSession(4404, "window " + index + " was closed");
+                                }
                             });
-                    terminals.put(ctx, terminal);
+                    if (terminal.isEmpty()) {
+                        ctx.closeSession(4404, "no window " + index);
+                        return;
+                    }
+                    terminals.put(ctx, terminal.get());
                     attachedWindow.put(ctx, index);
                 } catch (IOException e) {
+                    // The window may well be there, so not 4404: the app connects again.
                     ctx.send(event("error", Map.of("message", e.getMessage())));
-                    ctx.closeSession(4404, e.getMessage());
+                    ctx.closeSession(1011, "could not attach");
                 }
             });
             ws.onBinaryMessage(ctx -> {
