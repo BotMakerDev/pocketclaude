@@ -24,7 +24,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **`POST /api/sessions/{i}/send` with a text returns a scrolled-back window to the live screen first**, so the reply
   reaches Claude.
 - `botmaker-remote-hook` gives curl the token through a pipe. A computer that runs `tools/install.sh` needs it run
-  again, and the service restarted, to have this version.
+  again to have this version.
+- **A command that hangs is stopped at its timeout**, with what it started. A `cswap list` stuck on the network no longer
+  keeps the app's list of sessions from loading.
+- **`tools/install.sh` run again updates the running server**: it moves the new jar into place and restarts the service.
+  A download that breaks off leaves the installed jar as it was.
+- `GET /api/accounts` answers from the same 30-second reading as the list of sessions.
+- The token file is kept to its owner at every start, and the server says so when it cannot be.
+- `--port`, `--bind`, `--token-file` and `--ntfy` without a value say which option lacks it.
 
 ## [0.5.0] — 2026-11-30
 

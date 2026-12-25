@@ -95,6 +95,17 @@ class ParsingTest {
     }
 
     @Test
+    void anOptionWithoutItsValueNamesItself() {
+        for (String option : new String[]{"--port", "--bind", "--token-file", "--ntfy"}) {
+            for (String[] args : new String[][]{{option}, {option, "--quiet"}}) {
+                IllegalArgumentException refused = org.junit.jupiter.api.Assertions.assertThrows(
+                        IllegalArgumentException.class, () -> RemoteServer.Options.parse(args));
+                assertEquals(option + " needs a value", refused.getMessage());
+            }
+        }
+    }
+
+    @Test
     void tailnetAddressIsTheInetOnTailscale0() {
         assertEquals(Optional.of("100.75.38.1"),
                 Tailnet.parse("5: tailscale0    inet 100.75.38.1/32 scope global tailscale0\\       valid_lft forever"));

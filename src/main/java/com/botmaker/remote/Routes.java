@@ -63,13 +63,19 @@ public final class Routes {
     private final Ntfy ntfy;
     private final Dirs dirs;
     private final String version;
-    private final Cswap.Cached accounts =
-            new Cswap.Cached(Cswap::list, java.time.Duration.ofSeconds(30), System::nanoTime);
+    private final Cswap.Cached accounts;
     private final Map<WsContext, Terminal> terminals = new ConcurrentHashMap<>();
     private final List<WsContext> eventSockets = new ArrayList<>();
 
     public Routes(Token token, Activity activity, Ntfy ntfy, Dirs dirs, String version) {
+        this(token, activity, ntfy, dirs, version,
+                new Cswap.Cached(Cswap::list, java.time.Duration.ofSeconds(30), System::nanoTime));
+    }
+
+    /** For a test that must not run {@code cswap}. */
+    Routes(Token token, Activity activity, Ntfy ntfy, Dirs dirs, String version, Cswap.Cached accounts) {
         this.token = token;
+        this.accounts = accounts;
         this.dirs = dirs;
         this.activity = activity;
         this.ntfy = ntfy;
@@ -93,7 +99,7 @@ public final class Routes {
                 "cswap", Cswap.available(),
                 "ntfy", ntfy.configured())));
 
-        app.get("/api/accounts", ctx -> ctx.json(Cswap.list()));
+        app.get("/api/accounts", ctx -> ctx.json(accounts.get()));
 
         app.get("/api/sessions", ctx -> ctx.json(sessions()));
 

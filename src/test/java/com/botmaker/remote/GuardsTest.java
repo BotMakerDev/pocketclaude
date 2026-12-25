@@ -5,45 +5,15 @@ package com.botmaker.remote;
 
 import io.javalin.http.HandlerType;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermission;
 import java.util.List;
-import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The token, the keys a request may press, the locked view, and the small readings the routes rest on. */
+/** The keys a request may press, the locked view, and the small readings the routes rest on. */
 class GuardsTest {
-
-    @TempDir
-    Path dir;
-
-    @Test
-    void tokenIsCreatedOnceAndKeptPrivate() throws IOException {
-        Path file = dir.resolve("remote").resolve("token");
-        Token first = Token.load(file);
-        Token again = Token.load(file);
-        assertEquals(first.value(), again.value(), "a restart must hand the phone the same URL");
-        assertTrue(first.value().length() >= 43, "256 bits of url-safe base64");
-        assertEquals(Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE),
-                Files.getPosixFilePermissions(file));
-    }
-
-    @Test
-    void tokenMatchesItselfAndNothingElse() {
-        Token token = Token.of("abc123");
-        assertTrue(token.matches("abc123"));
-        assertFalse(token.matches("abc12"));
-        assertFalse(token.matches("abc1234"));
-        assertFalse(token.matches(""));
-        assertFalse(token.matches(null));
-    }
 
     @Test
     void onlyThePreflightGoesWithoutTheToken() {

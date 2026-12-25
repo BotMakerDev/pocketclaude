@@ -64,10 +64,10 @@ public final class RemoteServer {
             boolean doctor = false;
             for (int i = 0; i < args.length; i++) {
                 switch (args[i]) {
-                    case "--port" -> port = Integer.parseInt(args[++i]);
-                    case "--bind" -> bind = Optional.of(args[++i]);
-                    case "--token-file" -> tokenFile = Path.of(args[++i]);
-                    case "--ntfy" -> ntfy = Optional.of(URI.create(args[++i]));
+                    case "--port" -> port = Integer.parseInt(valueOf(args, i++));
+                    case "--bind" -> bind = Optional.of(valueOf(args, i++));
+                    case "--token-file" -> tokenFile = Path.of(valueOf(args, i++));
+                    case "--ntfy" -> ntfy = Optional.of(URI.create(valueOf(args, i++)));
                     case "--big-qr" -> bigQr = true;
                     case "--quiet" -> quiet = true;
                     case "--pair" -> pair = true;
@@ -78,6 +78,14 @@ public final class RemoteServer {
             }
             if (lan && bind.isPresent()) throw new IllegalArgumentException("--lan and --bind both name the address");
             return new Options(port, bind, tokenFile, ntfy, bigQr, quiet, pair, lan, doctor);
+        }
+
+        /** What follows the option at {@code option}; another option there is a value left out. */
+        private static String valueOf(String[] args, int option) {
+            if (option + 1 == args.length || args[option + 1].startsWith("--")) {
+                throw new IllegalArgumentException(args[option] + " needs a value");
+            }
+            return args[option + 1];
         }
     }
 

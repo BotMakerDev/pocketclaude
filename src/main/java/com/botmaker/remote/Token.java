@@ -7,11 +7,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermission;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
-import java.util.Set;
 
 /**
  * The pairing token: the one guard on every request, and therefore the one secret this program keeps.
@@ -35,12 +33,13 @@ public final class Token {
     public static Token load(Path file) throws IOException {
         if (Files.exists(file)) {
             String stored = Files.readString(file, StandardCharsets.UTF_8).trim();
-            if (!stored.isEmpty()) return new Token(stored);
+            if (!stored.isEmpty()) {
+                restrict(file);
+                return new Token(stored);
+            }
         }
-        Files.createDirectories(file.getParent());
         Token fresh = fresh();
-        Files.writeString(file, fresh.value + "\n", StandardCharsets.UTF_8);
-        restrict(file);
+        PrivateFile.write(file, fresh.value + "\n");
         return fresh;
     }
 
@@ -68,10 +67,10 @@ public final class Token {
 
     private static void restrict(Path file) {
         try {
-            Files.setPosixFilePermissions(file,
-                    Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
-        } catch (IOException | UnsupportedOperationException e) {
-            // Not a POSIX file system: the file is still only ours by the directory it sits in.
+            PrivateFile.restrict(file);
+        } catch (IOException e) {
+            System.err.println("WARNING: could not restrict " + file + " to its owner (" + e.getMessage()
+                    + "): other users of this computer may be able to read the token");
         }
     }
 }

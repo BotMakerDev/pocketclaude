@@ -24,12 +24,11 @@ a package's own signature where apt trusts a signed index. The dnf/apt repositor
 there and is not copied here**. It is its own index rather than a shared one, because a Pages site is built
 from the artifacts of the release that triggered it.
 
-**The repository is unsigned, by decision, and every snippet it publishes says so** (2026-09-17). Signing
-is three secrets away and the script takes the other branch the moment they exist — what must not happen is
-the shape the cli hit: checks turned off while the page still reads as if something was verified. If you
-add signing, change nothing else; if you keep it unsigned, keep the notice. **`docs/signing.md` is the
-procedure** — the same key `botmaker-cli` already publishes, set by the maintainer from their own keyring;
-no assistant session ever reads a secret value, and none of the workflow changes when they appear.
+**The rpm and both repository indexes are signed**, with the key `botmaker-cli` publishes: the three secrets are the
+`BotMakerDev` organization's (2026-09-19). `build-repo.sh` keeps its unsigned branch for a build that has no secrets,
+such as a fork's, and every snippet that branch publishes says it is unsigned — what must not happen is the shape the
+cli hit: checks turned off while the page still reads as if something was verified. **`docs/signing.md` is the
+procedure**, run by the maintainer from their own keyring; no assistant session ever reads a secret value.
 
 **The unit names the command, never a jar.** `packaging/pocketclaude` resolves the jar
 (`$BOTMAKER_REMOTE_JAR` → `~/.local/lib/botmaker/` → `/usr/share/botmaker/`), so the package and
@@ -84,10 +83,16 @@ one service. It is a **user** unit and the package enables nothing: this program
   sends scroll reports and replies nobody typed.
 - **A running server writes its `host:port` in `address` beside the token** (`BoundAddress`, 2026-12-25), for the hook,
   and removes it as it ends. Of two servers with one token file, the last to start has the hook.
-- Only `TmuxTest` spawns a process: a real tmux on the `TMUX_TMPDIR` the pom gives the tests, under `target`, and with
-  no `TMUX`. It skips itself without them, so a run from an IDE never reaches the operator's `claude`. `ParsingTest` holds the text formats read (tmux, cswap, ip addr and route, `ss`,
+- **No external command is waited for past its timeout** (`Proc`, 2026-12-25): one still running is stopped, with what it
+  started. Its output is read on another thread, since a command that hangs keeps it open. What a command that has ended
+  left running with its output open is no longer waited for, but goes on.
+- **A file that holds a secret is written by `PrivateFile`**, which creates it owner-only.
+- **`tools/install.sh` moves a new jar into place and restarts the service** (`tools/install-test.sh`): a running server
+  reads its classes from the jar it holds open.
+- Only `TmuxTest` runs tmux, and `ProcTest` runs `sh` and `sleep`; no other test spawns a process. `TmuxTest` has a
+  real tmux on the `TMUX_TMPDIR` the pom gives the tests, under `target`, and with no `TMUX`. It skips itself without them, so a run from an IDE never reaches the operator's `claude`. `ParsingTest` holds the text formats read (tmux, cswap, ip addr and route, `ss`,
   `tailscale status --json`) and the option parsing;
-  `GuardsTest` the token and the keys, `ActivityTest` the activity state. **`tools/lab.sh`
+  `TokenTest` the token and its file, `GuardsTest` the keys, `ActivityTest` the activity state. **`tools/lab.sh`
   checks what keys do to the phone's view** (2026-11-27): a throwaway tmux server on its own `TMUX_TMPDIR`, never the
   operator's `claude`; run it after any change to `Tmux.openView` or `Tmux.attachCommand`, and keep its copy of the attach command
   in step. `tools/hook-test.sh` checks the hook's JSON, address and window with a fake `curl`, the window on a tmux

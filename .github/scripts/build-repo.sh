@@ -42,10 +42,9 @@ RPM="${rpms[0]}"
 DEB="${debs[0]}"
 
 # Signing is OPTIONAL HERE and deliberately so, which is where this differs from botmaker-cli's script.
-# The maintainer's decision (2026-09-17) is to publish unsigned until there is a reason not to: the
-# packages are installed by the person who builds them, and turning the checks off is honest as long as
-# what is published SAYS SO — the .repo, the apt line and the page below all state it rather than implying
-# a verification nobody performed. Set the three secrets and the same run signs everything instead.
+# The organization's three secrets sign every release (docs/signing.md). A build without them, such as a fork's,
+# publishes unsigned: turning the checks off is honest as long as what is published SAYS SO — the .repo, the apt
+# line and the page below all state it rather than implying a verification nobody performed.
 SIGNING=0
 if [ "${BOTMAKER_SIGN:-0}" = "1" ] && [ -n "${GPG_KEY_ID:-}" ]; then
   SIGNING=1

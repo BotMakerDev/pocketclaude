@@ -39,6 +39,9 @@ jobs:
       - name: The Claude hook posts valid JSON, to the server, for its own window
         run: tools/hook-test.sh
 
+      - name: install.sh run again updates a running server
+        run: tools/install-test.sh
+
       # The shaded jar has to start: a shade configuration that loses the manifest transformer builds,
       # publishes, and answers `no main manifest attribute` to the first person who downloads it. With no
       # tailscale0 on the runner and no --bind the server refuses to start — exit 1 with the sentence — and
