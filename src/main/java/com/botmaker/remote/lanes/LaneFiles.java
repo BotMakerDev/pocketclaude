@@ -116,6 +116,19 @@ public final class LaneFiles {
         Files.delete(dir(number));
     }
 
+    /** The conversations other programs started, each on the account it had last. */
+    List<ChatStart> chats() throws IOException {
+        return List.of(read(root.resolve("chats.json"), ChatStart[].class).orElse(new ChatStart[0]));
+    }
+
+    /** Keeps {@code chat} in place of its conversation's last start, and forgets those older than {@code since}. */
+    void save(ChatStart chat, long since) throws IOException {
+        List<ChatStart> kept = new ArrayList<>(chats());
+        kept.removeIf(c -> c.session().equals(chat.session()) || c.at() < since);
+        kept.add(chat);
+        write(root.resolve("chats.json"), kept);
+    }
+
     Run run(int lane) throws IOException {
         return read(dir(lane).resolve("run.json"), Run.class).orElse(Run.NONE);
     }

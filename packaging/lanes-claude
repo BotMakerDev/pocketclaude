@@ -1,0 +1,33 @@
+#!/bin/sh
+# What another program, such as Orca, starts in place of `claude`: the same Claude, on the account `lanes` chooses for the
+# conversation. In Orca it is the Claude agent's Command. Each conversation has an account of its own, so several run at
+# once, and no switch of the default login moves them.
+#
+# LANES_COMMAND names a `lanes` other than the one beside this file.
+set -eu
+here="$(dirname "$(readlink -f "$0")")"
+lanes="${LANES_COMMAND:-$here/lanes}"
+
+# These need no account, and a program that looks for Claude runs them often.
+case "${1:-}" in
+  -v|--version|-h|--help|accept-program|agents|attach|auth|auto-mode|doctor|gateway|import|install|logs|mcp|plugin|plugins\
+    |purge|respawn|rm|setup-token|stop|kill|update|upgrade) exec claude "$@" ;;
+esac
+
+session=""
+previous=""
+for argument in "$@"; do
+  case "$previous" in --resume|-r|--session-id) session="$argument" ;; esac
+  case "$argument" in
+    --) break ;;
+    --resume=*|--session-id=*) session="${argument#*=}" ;;
+  esac
+  previous="$argument"
+done
+case "$session" in *[!A-Za-z0-9-]*|-*) session="" ;; esac   # --resume with no id, or words to search for
+
+account="$("$lanes" account ${session:+"$session"})" || exit 1
+# A key would bill the conversation, and a folder would name another account.
+unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CONFIG_DIR LANES_COMMAND
+# shellcheck disable=SC2086   # the slot, and an option
+exec cswap run $account -- "$@"

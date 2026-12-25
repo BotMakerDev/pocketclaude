@@ -51,6 +51,7 @@ public final class LanesMain {
             lanes log <n>               what it did so far
             lanes remove <n>            forget one that is not running
             lanes accounts              each account's use
+            lanes account [id]          the account for a conversation, by Claude's id of it; `lanes-claude` asks this
             lanes serve                 all of it as a page, for a phone or a browser, on this computer's Tailscale address
                   --port N  --bind IP
 
@@ -94,6 +95,8 @@ public final class LanesMain {
 
     private static final int PORT = 7789;
     private static final int PAST = 20;
+    /** How long a conversation nobody opens keeps its account. */
+    private static final Duration CHATS_KEPT = Duration.ofDays(30);
 
     private final LaneFiles files;
     private final Lanes lanes;
@@ -143,6 +146,7 @@ public final class LanesMain {
             case "log" -> log(given);
             case "remove" -> remove(given);
             case "accounts" -> accounts();
+            case "account" -> account(given);
             case "serve" -> serve(given);
             case "ask" -> ask(given);
             case "done" -> done(given);
@@ -434,6 +438,29 @@ public final class LanesMain {
                     : "your default login, not used by lanes");
             System.out.println("Account " + a.slot() + ": " + String.join(", ", facts));
         }
+        return 0;
+    }
+
+    /**
+     * Prints what {@code lanes-claude} gives {@code cswap run}: the slot, and the option that keeps the conversation off the
+     * default login, which cswap refuses for that login itself.
+     */
+    private int account(Arguments given) throws IOException {
+        if (given.words().size() > 1) throw new IllegalArgumentException("account takes one conversation");
+        String session = given.words().isEmpty() ? "" : given.words().getFirst();
+        List<Accounts.Account> accounts = Accounts.list();
+        String slot = files.locked(() -> {
+            Instant now = Instant.now();
+            String last = files.chats().stream().filter(c -> c.session().equals(session)).map(ChatStart::slot)
+                    .findFirst().orElse("");
+            String chosen = Accounts.forChat(accounts, last, Busy.bySlot(files, 0, session, now.toEpochMilli()),
+                    files.settings(), now).slot();
+            if (!session.isEmpty()) {
+                files.save(new ChatStart(session, chosen, now.toEpochMilli()), now.minus(CHATS_KEPT).toEpochMilli());
+            }
+            return chosen;
+        });
+        System.out.println(slot + (files.settings().useActiveLogin() ? "" : " --require-session"));
         return 0;
     }
 

@@ -65,6 +65,11 @@ contents:
     file_info:
       mode: 0755
 
+  - src: packaging/lanes-claude
+    dst: /usr/bin/lanes-claude
+    file_info:
+      mode: 0755
+
   # The Claude Code hook, under the name README.md tells people to put in ~/.claude/settings.json. It is a
   # program a person wires up, so it goes in /usr/bin like any other: a hook buried in /usr/share would
   # have to be named by an absolute path in a settings file, and that path would be this package's business

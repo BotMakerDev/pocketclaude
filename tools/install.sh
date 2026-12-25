@@ -38,6 +38,8 @@ cp "$here/../packaging/pocketclaude" "$bin/pocketclaude"
 chmod +x "$bin/pocketclaude"
 cp "$here/../packaging/lanes" "$bin/lanes"
 chmod +x "$bin/lanes"
+cp "$here/../packaging/lanes-claude" "$bin/lanes-claude"
+chmod +x "$bin/lanes-claude"
 cp "$here/botmaker-remote.service" "$units/botmaker-remote.service"
 
 systemctl --user daemon-reload

@@ -21,6 +21,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   its terminal. A command a hook flagged as risky is looked at by a second Claude first, which allows it only when nothing
   would be lost.
 
+- **`lanes-claude` gives each chat of another program an account of its own.** Set as the Claude command in Orca, it starts
+  every chat on the account with the most room, so chats on several accounts run at the same time.
+
 ### Changed
 
 - The rpm and the deb are built with a fixed version of `nfpm`, checked against its sum.

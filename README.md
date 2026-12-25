@@ -197,6 +197,10 @@ before it decides, and `(after 1)` makes it wait for phase 1, in whatever lane t
   waits for you. `"reviewer"` in `lanes.json` names its model (`"sonnet"`); `""` turns it off.
 - **How a phase ends.** The session must write a handoff note (`.handoff/lane-2.md`), and pass `--check "command"` if the
   lane has one. A phase that ends without that shows as interrupted, and is never started again by itself.
+- **In Orca.** [Orca](https://github.com/stablyai/orca) has one Claude account at a time. Give its Claude agent the command
+  `lanes-claude` instead of `claude`, and each chat gets the account with the most room when it starts, so chats on several
+  accounts run at once. A chat keeps its account while that is under the limits above,
+  and otherwise moves the next time its Claude starts.
 - **Closing.** Closing the terminal ends nothing. A reboot does: `lanes start` goes on, a session with its conversation.
 - **From a checkout.** `mvn package && tools/lanes-dev.sh serve` runs the build with nothing installed. It runs a copy, so a
   session may rebuild this program while it runs.

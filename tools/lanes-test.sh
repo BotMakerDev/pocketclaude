@@ -2,9 +2,9 @@
 # SPDX-FileCopyrightText: 2026 LiQiyeDev
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #
-# lanes-test.sh [jar] [lane|session|page] — the `lanes` command from start to end: the real jar and a real tmux, with a
+# lanes-test.sh [jar] [lane|session|page|chats] — the `lanes` command from start to end: the real jar and a real tmux, with a
 # fake `cswap` that plays Claude. It fires the hooks it is given, and does what its brief says. With no part named, all
-# three run side by side.
+# four run side by side.
 #
 # Everything is under a folder of its own: the state, the settings, and the tmux server (its own TMUX_TMPDIR), so it
 # never reaches the lanes or the accounts of whoever runs it. Needs jq and tmux.
@@ -18,7 +18,7 @@ part="${2:-}"
 if [ -z "$part" ]; then
   status=0
   runs=()
-  for part in lane session page; do
+  for part in lane session page chats; do
     bash "$0" "$jar" "$part" > >(sed "s/^/$part: /") 2>&1 & runs+=($!)
   done
   for run in "${runs[@]}"; do wait "$run" || status=1; done
@@ -30,7 +30,7 @@ mkdir -p "$work/bin" "$work/sockets" "$work/project" "$work/state" "$work/config
 export TMUX_TMPDIR="$work/sockets" XDG_STATE_HOME="$work/state" XDG_CONFIG_HOME="$work/config"
 export BOTMAKER_REMOTE_JAR
 BOTMAKER_REMOTE_JAR="$(readlink -f "$jar")"
-cp "$here/../packaging/pocketclaude" "$here/../packaging/lanes" "$work/bin/"
+cp "$here/../packaging/"{pocketclaude,lanes,lanes-claude} "$work/bin/"
 export PATH="$work/bin:$PATH" FAKE="$work"
 trap 'tmux -L lanes kill-server 2>/dev/null || true; rm -rf "$work"' EXIT
 
@@ -268,6 +268,32 @@ waits work '.[1].over'
 jq -nc --argjson p "$$" '{pid: $p, sessionId: "old-1"}' > "$work/.claude/sessions/$$.json"
 BOTMAKER_JAVA_OPTS="-Duser.home=$work" refuses "open in a terminal" lanes start 2
 api folders/find?words=proj | jq -e --arg d "$home/project" 'index($d) != null' >/dev/null || fail "the folder was not found"
+}
+
+chats_part() {
+# Conversations another program starts, each on an account of its own.
+printf '#!/bin/sh\necho "plain claude $*"\n' > "$work/bin/claude"
+chmod +x "$work/bin/claude"
+chat() { ANTHROPIC_API_KEY=not-a-key CLAUDE_CONFIG_DIR=/nowhere lanes-claude "$@" < /dev/null; }
+ran() {   # ran <slot> <arguments>: the last start
+  [ "$(tail -1 "$work/runs")" = "run $1 --require-session -- $2 " ] || fail "expected $1 with '$2', got '$(tail -1 "$work/runs")'"
+  echo "ok   account $1: $2"
+}
+[ "$(chat --version)" = "plain claude --version" ] || fail "asking for the version took an account"
+[ ! -e "$work/runs" ] || fail "asking for the version started a conversation"
+chat --session-id=aaa --verbose; ran 3 "--session-id=aaa --verbose"
+for new in bbb ccc; do chat --session-id "$new"; ran 3 "--session-id $new"; done
+chat --session-id=ddd; ran 1 "--session-id=ddd"      # 10% and three new ones at 15 each is past the other's 50%
+jq 'map(if .session == "bbb" then .slot = "1" else . end)' "$work/state/botmaker/lanes/chats.json" > "$work/chats"
+cp "$work/chats" "$work/state/botmaker/lanes/chats.json"
+chat --resume=bbb; ran 1 "--resume=bbb"              # its own account, though the other has more room
+chat --resume ddd; ran 1 "--resume ddd"
+chat -- --resume=ddd; ran 3 "-- --resume=ddd"        # words after -- are a message, so this is a new conversation
+[ "$(jq -r 'map(.session) | sort | join(",")' "$work/state/botmaker/lanes/chats.json")" = aaa,bbb,ccc,ddd ] \
+  || fail "kept: $(cat "$work/state/botmaker/lanes/chats.json")"
+[ ! -e "$work/leaks" ] || fail "an API key reached Claude"
+echo '#!/bin/sh' > "$work/bin/cswap"; echo 'echo "{\"accounts\":[]}"' >> "$work/bin/cswap"
+refuses "no account can be used" lanes-claude --resume=aaa
 }
 
 "${part}_part"

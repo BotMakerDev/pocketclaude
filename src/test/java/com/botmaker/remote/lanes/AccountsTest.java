@@ -18,6 +18,7 @@ import com.botmaker.remote.lanes.Accounts.Wait;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class AccountsTest {
 
@@ -66,6 +67,38 @@ class AccountsTest {
         Account ended = new Account("4", false, true, new Usage(0, null), new Usage(0, null), NOW.minusSeconds(1));
         assertEquals("sign in again to account 4",
                 assertInstanceOf(Wait.class, choose(List.of(ended), Map.of())).why());
+    }
+
+    private static String forChat(List<Account> accounts, String last, Map<String, Integer> busy) throws IOException {
+        return Accounts.forChat(accounts, last, busy, Settings.DEFAULTS, NOW).slot();
+    }
+
+    @Test
+    void aConversationKeepsItsAccountWhileThatHasRoom() throws IOException {
+        List<Account> accounts = List.of(account("1", 70, 10), account("3", 20, 10));
+        assertEquals("3", forChat(accounts, "", Map.of()));
+        assertEquals("1", forChat(accounts, "1", Map.of("1", 3)));
+        assertEquals("3", forChat(List.of(account("1", 80, 10), account("3", 20, 10)), "1", Map.of()));
+        assertEquals("3", forChat(accounts, "7", Map.of()));   // an account that is gone
+    }
+
+    @Test
+    void aConversationNeverWaits() throws IOException {
+        Account week = new Account("1", false, true, new Usage(0, SOON), new Usage(100, LATE), null);
+        assertEquals("3", forChat(List.of(week, account("3", 100, 10)), "1", Map.of()));
+        assertThrows(IOException.class, () -> forChat(List.of(), "1", Map.of()));
+        // Past a lane's limit there is still room for a chat.
+        Account later = new Account("1", false, true, new Usage(82, LATE), new Usage(10, LATE), null);
+        assertEquals("1", forChat(List.of(later, account("3", 100, 10)), "", Map.of()));
+        assertEquals("1", forChat(List.of(later, account("3", 100, 10)), "3", Map.of()));
+    }
+
+    @Test
+    void aConversationStartsWhenNoUseIsKnown() throws IOException {
+        Account one = new Account("1", false, false, new Usage(0, null), new Usage(0, null), null);
+        Account three = new Account("3", false, false, new Usage(0, null), new Usage(0, null), null);
+        assertEquals("3", forChat(List.of(one, three), "3", Map.of()));
+        assertEquals("1", forChat(List.of(one, three), "", Map.of()));
     }
 
     @Test

@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import com.botmaker.remote.Proc;
 
@@ -47,8 +48,11 @@ public final class Accounts {
     record Taken(Account account) implements Choice {
     }
 
-    /** @param why one line for the user */
-    record Wait(Instant until, String why) implements Choice {
+    /**
+     * @param account the one waited for; null when none can be used
+     * @param why     one line for the user
+     */
+    record Wait(Account account, Instant until, String why) implements Choice {
     }
 
     private Accounts() {
@@ -100,7 +104,7 @@ public final class Accounts {
         List<Account> ready = usable.stream().filter(a -> a.known() && a.signedIn(now)).toList();
         if (ready.isEmpty()) {
             String signIn = String.join(", ", usable.stream().filter(a -> !a.signedIn(now)).map(Account::slot).toList());
-            return new Wait(now.plus(ASK_AGAIN), signIn.isEmpty() ? "no account can be used: see `lanes accounts`"
+            return new Wait(null, now.plus(ASK_AGAIN), signIn.isEmpty() ? "no account can be used: see `lanes accounts`"
                     : "sign in again to account " + signIn);
         }
         Comparator<Account> mostRoom = Comparator.comparingDouble(a -> load(a, busy));
@@ -110,6 +114,36 @@ public final class Accounts {
                 .min(mostRoom.thenComparingDouble(a -> a.sevenDay().percent()))
                 .<Choice>map(Taken::new)
                 .orElseGet(() -> firstFree(ready, settings, now));
+    }
+
+    /**
+     * The account for a conversation that somebody waits for, so it never waits. Past the lanes' own limits it gets the
+     * account with the most left; with nothing left, the one that resets first, and Claude itself says when; with no use
+     * known, any that is signed in.
+     *
+     * @param last the slot it ran on before, which it keeps while there is room: the start of a long conversation is
+     *             cached there. Empty for a new one
+     */
+    static Account forChat(List<Account> accounts, String last, Map<String, Integer> busy, Settings settings,
+                           Instant now) throws IOException {
+        if (!last.isEmpty() && choose(accounts, List.of(last), Map.of(), settings, now) instanceof Taken same) {
+            return same.account();
+        }
+        Choice choice = choose(accounts, List.of(), busy, settings, now);
+        if (choice instanceof Taken taken) return taken.account();
+        Wait wait = (Wait) choice;
+        List<Account> signedIn = accounts.stream()
+                .filter(a -> a.signedIn(now) && (settings.useActiveLogin() || !a.active())).toList();
+        return signedIn.stream().filter(a -> a.known() && fullest(a) < 100)
+                .min(Comparator.comparingDouble(Accounts::fullest))
+                .or(() -> Optional.ofNullable(wait.account()))
+                .or(() -> signedIn.stream().filter(a -> a.slot().equals(last)).findFirst())
+                .or(() -> signedIn.stream().findFirst())
+                .orElseThrow(() -> new IOException(wait.why()));
+    }
+
+    private static double fullest(Account account) {
+        return Math.max(account.fiveHour().percent(), account.sevenDay().percent());
     }
 
     private static double load(Account account, Map<String, Integer> busy) {
@@ -132,7 +166,7 @@ public final class Accounts {
             }
             if (lanesOnly) free = now.plus(ASK_AGAIN);
             if (first == null || free.isBefore(first.until())) {
-                first = new Wait(free, "account " + a.slot() + " is the first with room again");
+                first = new Wait(a, free, "account " + a.slot() + " is the first with room again");
             }
         }
         return first;

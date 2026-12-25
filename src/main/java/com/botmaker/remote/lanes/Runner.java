@@ -11,9 +11,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -130,7 +128,8 @@ final class Runner {
         Accounts.Choice choice = files.locked(() -> {
             if (!lane.free() && full()) return null;   // another lane was faster
             Accounts.Choice chosen =
-                    Accounts.choose(accounts, lane.accounts(), busy(), files.settings(), Instant.now());
+                    Accounts.choose(accounts, lane.accounts(), Busy.bySlot(files, number, "", System.currentTimeMillis()),
+                            files.settings(), Instant.now());
             if (chosen instanceof Taken taken) {
                 files.save(number, new Run(LaneState.WORKING, phase, taken.account().slot(),
                         System.currentTimeMillis(), 0, "starting"));
@@ -145,25 +144,11 @@ final class Runner {
         return true;
     }
 
-    private Map<String, Integer> busy() throws IOException {
-        Map<String, Integer> busy = new HashMap<>();
-        for (Lane other : files.lanes()) {
-            if (holdsAccount(other)) busy.merge(files.run(other.number()).account(), 1, Integer::sum);
-        }
-        return busy;
-    }
-
     /** Whether as many other lanes work as the user allows; one that waits, with no account, is none of them. */
     private boolean full() throws IOException {
         int working = 0;
-        for (Lane other : files.lanes()) if (!other.free() && holdsAccount(other)) working++;
+        for (Lane other : files.lanes()) if (!other.free() && Busy.holdsAccount(files, number, other)) working++;
         return working >= files.settings().maxLanes();
-    }
-
-    private boolean holdsAccount(Lane other) throws IOException {
-        Run run = files.run(other.number());
-        return other.number() != number && !run.state().over() && !run.account().isEmpty()
-                && LaneTmux.alive(other.number());
     }
 
     /** Shows why the lane waits, for {@code length} or until the user asks it to stop. */
