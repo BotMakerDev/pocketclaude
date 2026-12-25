@@ -66,7 +66,6 @@ public final class Routes {
     private final Cswap.Cached accounts =
             new Cswap.Cached(Cswap::list, java.time.Duration.ofSeconds(30), System::nanoTime);
     private final Map<WsContext, Terminal> terminals = new ConcurrentHashMap<>();
-    private final Map<WsContext, Integer> attachedWindow = new ConcurrentHashMap<>();
     private final List<WsContext> eventSockets = new ArrayList<>();
 
     public Routes(Token token, Activity activity, Ntfy ntfy, Dirs dirs, String version) {
@@ -158,7 +157,6 @@ public final class Routes {
                 ctx.status(HttpStatus.NOT_FOUND).json(Map.of("error", "no window " + index));
                 return;
             }
-            activity.forget(index);
             ctx.status(HttpStatus.NO_CONTENT);
         });
 
@@ -171,21 +169,24 @@ public final class Routes {
             int index = parsed.getAsInt();
             JsonNode body = JSON.readTree(ctx.body());
             boolean ok;
+            boolean entered;
             if (body.hasNonNull("key")) {
                 PhoneKey key = PhoneKey.fromId(body.get("key").asText());
                 if (key == PhoneKey.UNKNOWN) {
                     ctx.status(HttpStatus.BAD_REQUEST).json(Map.of("error", "key is not one of " + allowedKeys()));
                     return;
                 }
+                entered = key == PhoneKey.ENTER;
                 ok = Tmux.key(index, key.id());
             } else {
-                ok = Tmux.type(index, body.path("text").asText(""), body.path("enter").asBoolean(true));
+                entered = body.path("enter").asBoolean(true);
+                ok = Tmux.type(index, body.path("text").asText(""), entered);
             }
             if (!ok) {
                 ctx.status(HttpStatus.NOT_FOUND).json(Map.of("error", "no window " + index));
                 return;
             }
-            activity.typed(index);
+            if (entered) Tmux.window(index).ifPresent(activity::answered);
             ctx.status(HttpStatus.NO_CONTENT);
         });
 
@@ -204,12 +205,17 @@ public final class Routes {
 
         app.post("/api/hook", ctx -> {
             JsonNode body = JSON.readTree(ctx.body());
-            int window = body.path("window").asInt(-1);
-            if (window < 0) {
+            int index = body.path("window").asInt(-1);
+            if (index < 0) {
                 ctx.status(HttpStatus.BAD_REQUEST).json(Map.of("error", "window is required"));
                 return;
             }
-            Optional<Activity.Event> fired = activity.hook(window,
+            Optional<Tmux.Window> window = Tmux.window(index);
+            if (window.isEmpty()) {
+                ctx.status(HttpStatus.NOT_FOUND).json(Map.of("error", "no window " + index));
+                return;
+            }
+            Optional<Activity.Event> fired = activity.hook(window.get(),
                     body.path("event").asText(""), body.path("message").asText(""));
             fired.filter(e -> e.state() == Activity.State.WAITING).ifPresent(e ->
                     ntfy.send("Claude is waiting (window " + e.window() + ")",
@@ -259,7 +265,6 @@ public final class Routes {
                         return;
                     }
                     terminals.put(ctx, terminal.get());
-                    attachedWindow.put(ctx, index);
                 } catch (IOException e) {
                     // The window may well be there, so not 4404: the app connects again.
                     ctx.send(event("error", Map.of("message", e.getMessage())));
@@ -272,8 +277,7 @@ public final class Routes {
                 byte[] bytes = ctx.data();
                 try {
                     terminal.write(bytes);
-                    Integer index = attachedWindow.get(ctx);
-                    if (index != null && bytes.length > 0) activity.typed(index);
+                    if (answers(bytes)) terminal.window().ifPresent(activity::answered);
                 } catch (IOException e) {
                     ctx.closeSession(1011, "pty write failed");
                 }
@@ -288,12 +292,10 @@ public final class Routes {
             });
             ws.onClose(ctx -> {
                 Terminal terminal = terminals.remove(ctx);
-                attachedWindow.remove(ctx);
                 if (terminal != null) terminal.close();
             });
             ws.onError(ctx -> {
                 Terminal terminal = terminals.remove(ctx);
-                attachedWindow.remove(ctx);
                 if (terminal != null) terminal.close();
             });
         });
@@ -323,7 +325,7 @@ public final class Routes {
             });
         }
         row.put("state", activity.stateOf(window).id());
-        activity.of(window.index()).ifPresent(e -> {
+        activity.of(window).ifPresent(e -> {
             row.put("message", e.message());
             row.put("at", e.at().toString());
         });
@@ -371,6 +373,17 @@ public final class Routes {
         String auth = ctx.header("Authorization");
         if (auth != null && auth.startsWith("Bearer ")) return auth.substring("Bearer ".length());
         return ctx.queryParam("token");
+    }
+
+    /**
+     * Whether a terminal's input gives Claude something to do: only Enter, a carriage return, does. A terminal also
+     * sends what nobody typed, a scroll by finger and its replies to a program's questions, and none of those has one.
+     */
+    static boolean answers(byte[] input) {
+        for (byte b : input) {
+            if (b == '\r') return true;
+        }
+        return false;
     }
 
     /** A tmux window index from a path segment; empty for anything but a non-negative integer. */

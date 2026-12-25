@@ -17,7 +17,10 @@ import java.util.function.Consumer;
  * <p>A terminal cannot tell whether Claude is thinking or waiting for the next prompt — both are a cursor.
  * Claude Code can: its {@code Stop} hook fires when a turn ends and {@code Notification} when it asks for
  * a permission or an answer, and {@code tools/claude-hook.sh} posts both here with the tmux window index.
- * Typing into the window from the phone (or any text the phone sends) turns it back to {@code running}.
+ * Enter pressed in the window from the phone turns it back to {@code running}.
+ *
+ * <p>What is known is kept under the window's own id ({@link Tmux.WindowId}), never its index: a window that closes
+ * by itself tells nobody, and the next one takes its index.
  *
  * <p>This is the one piece of state the server holds, and losing it costs a badge: a restart shows every
  * window {@code idle} until its next hook, which is the honest answer.
@@ -44,16 +47,16 @@ public final class Activity {
         }
     }
 
-    /** One change, as pushed to every open socket and to the ntfy topic. */
+    /** One change, as pushed to every open socket and to the ntfy topic; {@code window} is the index it had then. */
     public record Event(int window, State state, String message, Instant at) {
     }
 
-    private final Map<Integer, Event> latest = new ConcurrentHashMap<>();
+    private final Map<Tmux.WindowId, Event> latest = new ConcurrentHashMap<>();
     private final List<Consumer<Event>> listeners = new CopyOnWriteArrayList<>();
 
     /** The last event for a window, when a hook has ever reported one. */
-    public Optional<Event> of(int window) {
-        return Optional.ofNullable(latest.get(window));
+    public Optional<Event> of(Tmux.Window window) {
+        return Optional.ofNullable(latest.get(window.id()));
     }
 
     /**
@@ -61,7 +64,7 @@ public final class Activity {
      */
     public State stateOf(Tmux.Window window) {
         if (!window.claudeRunning()) return State.IDLE;
-        Event last = latest.get(window.index());
+        Event last = latest.get(window.id());
         return last == null ? State.RUNNING : last.state();
     }
 
@@ -70,7 +73,7 @@ public final class Activity {
      * {@code UserPromptSubmit} — read case-insensitively; anything else is ignored rather than refused, so
      * a hook added to the settings file tomorrow does not fail today's server.
      */
-    public Optional<Event> hook(int window, String event, String message) {
+    public Optional<Event> hook(Tmux.Window window, String event, String message) {
         String name = event == null ? "" : event.trim().toLowerCase();
         State state = switch (name) {
             case "stop", "notification" -> State.WAITING;
@@ -78,8 +81,8 @@ public final class Activity {
             default -> null;
         };
         if (state == null) return Optional.empty();
-        Event fired = new Event(window, state, message == null ? "" : message, Instant.now());
-        latest.put(window, fired);
+        Event fired = new Event(window.index(), state, message == null ? "" : message, Instant.now());
+        latest.put(window.id(), fired);
         for (Consumer<Event> listener : listeners) {
             try {
                 listener.accept(fired);
@@ -90,14 +93,9 @@ public final class Activity {
         return Optional.of(fired);
     }
 
-    /** Text went into the window from the phone: Claude has something to do again. */
-    public void typed(int window) {
+    /** Enter was pressed in the window from the phone: Claude has something to do again. */
+    public void answered(Tmux.Window window) {
         hook(window, "input", "");
-    }
-
-    /** A window closed; its last event is no longer worth anything. */
-    public void forget(int window) {
-        latest.remove(window);
     }
 
     public Runnable listen(Consumer<Event> listener) {

@@ -137,15 +137,8 @@ public final class RemoteServer {
                 options.tokenFile().resolveSibling("recent-dirs"));
         Routes routes = new Routes(token, activity, ntfy, dirs, version());
 
-        Javalin app = Javalin.create(config -> {
-            config.showJavalinBanner = false;
-            config.bundledPlugins.enableCors(cors -> cors.addRule(rule -> rule.allowHost(Routes.APP_ORIGIN)));
-            config.jetty.modifyWebSocketServletFactory(factory ->
-                    factory.setIdleTimeout(java.time.Duration.ofHours(12)));
-        });
-        routes.install(app);
         try {
-            app.start(host, options.port());
+            start(options, host, routes);
         } catch (RuntimeException e) {
             taken(options, host, e);
             System.exit(1);
@@ -155,6 +148,30 @@ public final class RemoteServer {
         pairing(options, host, token);
         if (!Cswap.available()) System.out.println("note: cswap is not on PATH — new sessions cannot pick an account");
         if (!ntfy.configured()) System.out.println("note: no --ntfy topic — no background notifications");
+    }
+
+    /**
+     * Serves {@code routes} on {@code host} and leaves the address for Claude Code's hook ({@link BoundAddress}).
+     *
+     * @throws RuntimeException when the address cannot be bound
+     */
+    static Javalin start(Options options, String host, Routes routes) {
+        Javalin app = Javalin.create(config -> {
+            config.showJavalinBanner = false;
+            config.bundledPlugins.enableCors(cors -> cors.addRule(rule -> rule.allowHost(Routes.APP_ORIGIN)));
+            config.jetty.modifyWebSocketServletFactory(factory ->
+                    factory.setIdleTimeout(java.time.Duration.ofHours(12)));
+        });
+        routes.install(app);
+        app.start(host, options.port());
+        try {
+            BoundAddress bound = BoundAddress.write(options.tokenFile(), host, app.port());
+            Runtime.getRuntime().addShutdownHook(new Thread(bound::remove));
+        } catch (IOException e) {
+            System.err.println("note: could not write the address beside the token (" + e.getMessage()
+                    + ") — Claude Code's hook guesses it");
+        }
+        return app;
     }
 
     /**

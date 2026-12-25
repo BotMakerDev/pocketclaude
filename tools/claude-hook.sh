@@ -15,15 +15,21 @@ set -u
 [ -n "${TMUX_PANE:-}" ] || exit 0
 command -v tmux >/dev/null 2>&1 || exit 0
 
-port="${BOTMAKER_REMOTE_PORT:-7788}"
 token_file="${BOTMAKER_REMOTE_TOKEN_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/botmaker/remote/token}"
 [ -r "$token_file" ] || exit 0
 token="$(head -n1 "$token_file")"
 
-# The server binds the tailnet address; ask tailscale for it rather than guessing, and fall back to the
-# loopback for a --bind 127.0.0.1 server.
-host="$(ip -4 -o addr show tailscale0 2>/dev/null | sed -n 's/.*inet \([0-9.]*\)\/.*/\1/p' | head -n1)"
-[ -n "$host" ] || host="127.0.0.1"
+# A running server writes the host:port it bound beside the token. Without that file (a server older than it), the
+# default: the tailnet address, or the loopback for a --bind 127.0.0.1 server, on port 7788.
+bound="$(head -n1 "$(dirname "$token_file")/address" 2>/dev/null)"
+if [ -n "$bound" ]; then
+  host="${bound%:*}"
+else
+  host="$(ip -4 -o addr show tailscale0 2>/dev/null | sed -n 's/.*inet \([0-9.]*\)\/.*/\1/p' | head -n1)"
+  [ -n "$host" ] || host="127.0.0.1"
+  bound="$host:7788"
+fi
+port="${BOTMAKER_REMOTE_PORT:-${bound##*:}}"
 
 # Asked of the session `claude` by name: a phone's view holds the window too, and tmux would answer for either.
 # The colon matters: without it, tmux first looks for a window of that name in the caller's own session.

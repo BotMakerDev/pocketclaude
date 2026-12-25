@@ -3,20 +3,33 @@
 
 package com.botmaker.remote;
 
+import io.javalin.Javalin;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.http.WebSocket;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -28,6 +41,9 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 class TmuxTest {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
+
+    @TempDir
+    Path home;
 
     private boolean started;
 
@@ -109,6 +125,70 @@ class TmuxTest {
             assertEquals(Terminal.Ending.DETACHED, ending.get(10, TimeUnit.SECONDS));
         }
         assertEquals(List.of("0 first", "1 second", "2 third"), windows(Tmux.SESSION));
+    }
+
+    @Test
+    void aWindowIsKnownFromTheNextOneAtItsIndex() throws Exception {
+        Tmux.Window before = Tmux.window(1).orElseThrow();
+        assertTrue(Tmux.kill(1));
+        tmux("new-window", "-d", "-t", "claude:1", "-n", "second", "sleep 300");
+        assertNotEquals(before.id(), Tmux.window(1).orElseThrow().id());
+        assertEquals(Optional.empty(), Tmux.window(7));
+    }
+
+    /** The routes over a real server on the loopback: what the hook reports, and what a phone's terminal then sends. */
+    @Test
+    void onlyEnterInTheTerminalAnswersAWaitingWindow() throws Exception {
+        Activity activity = new Activity();
+        Javalin app = Javalin.create(config -> config.showJavalinBanner = false);
+        new Routes(Token.of("t"), activity, new Ntfy(Optional.empty()), new Dirs(home, home.resolve("recent")), "test")
+                .install(app);
+        app.start("127.0.0.1", 0);
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            String at = "127.0.0.1:" + app.port();
+            assertEquals(204, hook(client, at, 1));
+            assertEquals(404, hook(client, at, 7), "no such window");
+            Tmux.Window window = Tmux.window(1).orElseThrow();
+            assertEquals(Activity.State.WAITING, activity.of(window).orElseThrow().state());
+
+            CompletableFuture<Void> drawn = new CompletableFuture<>();
+            WebSocket socket = client.newWebSocketBuilder()
+                    .buildAsync(URI.create("ws://" + at + "/ws/term/1?token=t"), new WebSocket.Listener() {
+                        @Override
+                        public CompletionStage<?> onBinary(WebSocket from, ByteBuffer data, boolean last) {
+                            drawn.complete(null);
+                            return WebSocket.Listener.super.onBinary(from, data, last);
+                        }
+                    }).join();
+            // The client's close waits for an open socket, so a failure must abort it too.
+            try (AutoCloseable ignored = socket::abort) {
+                drawn.get(10, TimeUnit.SECONDS);
+                CompletableFuture<Activity.Event> heard = new CompletableFuture<>();
+                activity.listen(heard::complete);
+                // The desktop moves the window: the terminal still shows it, and answers for it.
+                tmux("move-window", "-d", "-s", "claude:1", "-t", "claude:5");
+                for (String input : List.of("\u001b[<64;10;10M", "\u001b[?1;2c")) {
+                    socket.sendBinary(ByteBuffer.wrap(input.getBytes(StandardCharsets.UTF_8)), true).join();
+                }
+                assertThrows(TimeoutException.class, () -> heard.get(500, TimeUnit.MILLISECONDS));
+                assertEquals(Activity.State.WAITING, activity.of(window).orElseThrow().state());
+
+                socket.sendBinary(ByteBuffer.wrap("\r".getBytes(StandardCharsets.UTF_8)), true).join();
+                Activity.Event answered = heard.get(10, TimeUnit.SECONDS);
+                assertEquals(Activity.State.RUNNING, answered.state());
+                assertEquals(5, answered.window());
+            }
+        } finally {
+            app.stop();
+        }
+    }
+
+    private static int hook(HttpClient client, String at, int window) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://" + at + "/api/hook"))
+                .header("X-Botmaker-Token", "t")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"event\":\"Stop\",\"window\":" + window + "}"))
+                .build();
+        return client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
     }
 
     /** A terminal on window 1, once tmux has drawn on it. */

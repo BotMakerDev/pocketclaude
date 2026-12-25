@@ -18,13 +18,13 @@ class ParsingTest {
     @Test
     void tmuxWindowsReadInIndexOrderAndTolerateStrayLines() {
         List<Tmux.Window> windows = Tmux.parse("""
-                0\taccount 1\tnode\t1\t1
-                1\taccount 2\tbash\t0\t
+                4100\t@0\t0\taccount 1\tnode\t1\t1
+                4100\t@7\t1\taccount 2\tbash\t0\t
                 not a window
-                3\trenamed\tclaude\t0
+                4100\t@3\t3\trenamed\tclaude\t0
                 """);
         assertEquals(3, windows.size());
-        assertEquals(new Tmux.Window(0, "account 1", "node", true, "1"), windows.get(0));
+        assertEquals(new Tmux.Window(new Tmux.WindowId(4100, "@0"), 0, "account 1", "node", true, "1"), windows.get(0));
         assertEquals("", windows.get(1).slot(), "a window this server did not open has no slot");
         assertEquals("", windows.get(2).slot(), "a line without the slot column is still a window");
         assertTrue(windows.get(0).claudeRunning());

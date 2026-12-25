@@ -11,7 +11,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -19,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The token and the activity state: the two things a wrong answer from would be a security or a UX bug. */
+/** The token, the keys a request may press, the locked view, and the small readings the routes rest on. */
 class GuardsTest {
 
     @TempDir
@@ -51,29 +50,6 @@ class GuardsTest {
         for (HandlerType method : HandlerType.values()) {
             assertEquals(method != HandlerType.OPTIONS, Routes.needsToken(method), method.name());
         }
-    }
-
-    @Test
-    void hooksTurnAWindowWaitingAndTypingTurnsItBack() {
-        Activity activity = new Activity();
-        List<Activity.Event> heard = new ArrayList<>();
-        activity.listen(heard::add);
-        Tmux.Window running = new Tmux.Window(2, "x", "node", false, "");
-
-        assertEquals(Activity.State.RUNNING, activity.stateOf(running), "nothing heard yet");
-        assertTrue(activity.hook(2, "Stop", "done").isPresent());
-        assertEquals(Activity.State.WAITING, activity.stateOf(running));
-        activity.typed(2);
-        assertEquals(Activity.State.RUNNING, activity.stateOf(running));
-        assertTrue(activity.hook(2, "SomethingNew", "").isEmpty(), "an unknown hook is ignored, not refused");
-        assertEquals(2, heard.size());
-    }
-
-    @Test
-    void aWindowWithoutClaudeIsIdleWhateverTheHooksSaid() {
-        Activity activity = new Activity();
-        activity.hook(1, "Notification", "permission?");
-        assertEquals(Activity.State.IDLE, activity.stateOf(new Tmux.Window(1, "x", "bash", false, "")));
     }
 
     @Test

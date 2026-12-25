@@ -13,6 +13,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   view ends, and the terminal's WebSocket closes with 4404; it does so too for a window that is already closed.
 - `botmaker-remote-hook` reports a window's index in the session `claude`, and nothing for a Claude in another tmux
   session.
+- **A new window starts with no badge.** What the hooks said of a window is kept under tmux's id of it, no longer under
+  its index, which the next window takes over. `POST /api/hook` for a window that is not there is a 404.
+- **The hook reaches a server started with `--bind`, `--lan` or `--port`.** A running server writes the `host:port` it
+  bound in `address`, beside the token, and `botmaker-remote-hook` posts there. `BOTMAKER_REMOTE_PORT` still sets the
+  port by hand.
+- **A waiting window stays waiting until the phone presses Enter in it**, or a hook reports a prompt. Scrolling it by
+  finger, a key other than Enter, or what the phone's terminal answers by itself no longer shows it as running.
 - **Update the server**: this version is needed to stay safe on a shared network.
 - **`POST /api/sessions/{i}/send` with a text returns a scrolled-back window to the live screen first**, so the reply
   reaches Claude.

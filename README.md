@@ -114,8 +114,13 @@ A terminal cannot tell a thinking Claude from one waiting for you; Claude Code's
 }
 ```
 
-The script reads the window index off `$TMUX_PANE`, so a Claude that is not under tmux sends nothing,
-and never fails the hook when the server is down.
+The script finds its window from `$TMUX_PANE`, so a Claude that is not in the tmux session `claude` sends nothing,
+and never fails the hook when the server is down. It posts to the address the running server wrote in
+`~/.config/botmaker/remote/address`, so `--bind`, `--lan` and `--port` need nothing here. A server with its own
+`--token-file` writes `address` beside that file: give the hook the same path in `BOTMAKER_REMOTE_TOKEN_FILE`.
+
+A waiting window shows as running again once you press Enter in it from the phone, or once Claude Code reports your
+prompt.
 
 **Background notifications** need no push service of ours: install the [ntfy](https://ntfy.sh) app,
 subscribe to a topic, and start the server with `--ntfy https://ntfy.sh/<topic>` (in the unit:

@@ -106,6 +106,11 @@ public final class Terminal implements AutoCloseable {
         process.setWinSize(new WinSize(cols, rows));
     }
 
+    /** The window it shows, or empty once it closed. */
+    public Optional<Tmux.Window> window() {
+        return view.window();
+    }
+
     public boolean alive() {
         return process.isAlive();
     }

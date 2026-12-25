@@ -30,13 +30,23 @@ public final class Tmux {
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
 
     /** The format {@link #list()} asks for; {@link #parse(String)} reads exactly this. */
-    static final String FORMAT =
-            "#{window_index}\t#{window_name}\t#{pane_current_command}\t#{window_active}\t#{@slot}";
+    static final String FORMAT = "#{pid}\t#{window_id}\t#{window_index}\t#{window_name}\t#{pane_current_command}\t"
+            + "#{window_active}\t#{@slot}";
+
+    /**
+     * What names one window for as long as it is open, and no other after it: its index goes to the next window.
+     *
+     * @param server the process id of the tmux server, since a new server numbers its windows from {@code @0} again
+     * @param window tmux's own id, {@code @3}
+     */
+    public record WindowId(long server, String window) {
+    }
 
     /**
      * One window.
      *
-     * @param index   the tmux window index, the id every route uses
+     * @param id      what tells it from the windows that had its index before
+     * @param index   the tmux window index, which every route takes
      * @param name    the window name — the cswap slot it was created for, or whatever the user renamed it
      * @param command the foreground command in the active pane ({@code node} while Claude runs, a shell when
      *                it has exited)
@@ -44,7 +54,7 @@ public final class Tmux {
      * @param slot    the cswap slot the window was opened for, kept in the window's {@code @slot} option so a
      *                rename does not lose it; empty for a window this server did not open
      */
-    public record Window(int index, String name, String command, boolean active, String slot) {
+    public record Window(WindowId id, int index, String name, String command, boolean active, String slot) {
 
         /** Whether Claude is still running in this window: it is a node program, and a shell means it quit. */
         public boolean claudeRunning() {
@@ -61,14 +71,20 @@ public final class Tmux {
         return listed.ok() ? parse(listed.out()) : List.of();
     }
 
+    /** The window at {@code index} now, or empty when there is none. */
+    public static Optional<Window> window(int index) {
+        return list().stream().filter(w -> w.index() == index).findFirst();
+    }
+
     static List<Window> parse(String text) {
         List<Window> windows = new ArrayList<>();
         for (String line : text.lines().toList()) {
             String[] parts = line.split("\t", -1);
-            if (parts.length < 4) continue;
+            if (parts.length < 6) continue;
             try {
-                windows.add(new Window(Integer.parseInt(parts[0].trim()), parts[1], parts[2],
-                        "1".equals(parts[3].trim()), parts.length > 4 ? parts[4].trim() : ""));
+                windows.add(new Window(new WindowId(Long.parseLong(parts[0].trim()), parts[1]),
+                        Integer.parseInt(parts[2].trim()), parts[3], parts[4], "1".equals(parts[5].trim()),
+                        parts.length > 6 ? parts[6].trim() : ""));
             } catch (NumberFormatException e) {
                 // A line that is not a window; tmux prints none, but a stray message must not empty the list.
             }
@@ -105,7 +121,7 @@ public final class Tmux {
         try {
             int index = Integer.parseInt(printed);
             Proc.run(TIMEOUT, "tmux", "set-option", "-w", "-t", target(index), "@slot", slot);
-            return list().stream().filter(w -> w.index() == index).findFirst();
+            return window(index);
         } catch (NumberFormatException e) {
             return Optional.empty();
         }
@@ -233,6 +249,11 @@ public final class Tmux {
         /** Whether the window it shows is still open; a tmux that does not answer has not said it closed. */
         public boolean windowOpen() {
             return !Proc.run(TIMEOUT, "tmux", "list-panes", "-t", windowId).refused();
+        }
+
+        /** The window it shows, at the index it has now; empty once it closed. */
+        public Optional<Window> window() {
+            return list().stream().filter(w -> w.id().window().equals(windowId)).findFirst();
         }
     }
 

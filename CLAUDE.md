@@ -78,13 +78,20 @@ one service. It is a **user** unit and the package enables nothing: this program
   the same file. The one request let through is a CORS preflight (`Routes.needsToken`), which cannot carry
   it and reaches no route; CORS is granted to the app's WebView origin `https://localhost` only
   (`Routes.APP_ORIGIN`), never to any host (2026-09-29: without it every fetch read as "Failed to fetch").
+- **A window's state is kept under `Tmux.WindowId`** (2026-12-25), the tmux server's pid and `#{window_id}`: an index
+  goes to the next window, and a new tmux server numbers its windows from `@0` again. The wire keeps the index, resolved
+  when it arrives. Of what the phone sends, only Enter marks a window as running (`Routes.answers`): a terminal also
+  sends scroll reports and replies nobody typed.
+- **A running server writes its `host:port` in `address` beside the token** (`BoundAddress`, 2026-12-25), for the hook,
+  and removes it as it ends. Of two servers with one token file, the last to start has the hook.
 - Only `TmuxTest` spawns a process: a real tmux on the `TMUX_TMPDIR` the pom gives the tests, under `target`, and with
   no `TMUX`. It skips itself without them, so a run from an IDE never reaches the operator's `claude`. `ParsingTest` holds the text formats read (tmux, cswap, ip addr and route, `ss`,
   `tailscale status --json`) and the option parsing;
-  `GuardsTest` the token and the activity state. **`tools/lab.sh`
+  `GuardsTest` the token and the keys, `ActivityTest` the activity state. **`tools/lab.sh`
   checks what keys do to the phone's view** (2026-11-27): a throwaway tmux server on its own `TMUX_TMPDIR`, never the
   operator's `claude`; run it after any change to `Tmux.openView` or `Tmux.attachCommand`, and keep its copy of the attach command
-  in step. `tools/hook-test.sh` checks the hook's JSON with a fake `tmux` and `curl`.
+  in step. `tools/hook-test.sh` checks the hook's JSON, address and window with a fake `curl`, the window on a tmux
+  server of its own.
 - **`send`'s `key` is a closed set** (`PhoneKey`, 2026-11-27): `tmux send-keys` takes any key name, a prefix
   included, so an open string would let a request do what a locked view must not. Typed text goes through
   `Tmux.type`, literally, after the window left its scrolled-back view.
