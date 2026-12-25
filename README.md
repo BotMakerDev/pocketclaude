@@ -206,6 +206,8 @@ before it decides, and `(after 1)` makes it wait for phase 1, in whatever lane t
   with Claude's own question menu; `lanes` and `lanes answer` show and answer it as well. A phase whose account reaches its
   limit goes on on another that has room. Closing the chat interrupts the lane; a lane whose own terminal ended takes its
   chat up again with `lanes start`. A finished phase's chat stays there to read, with its Claude ended.
+  What such a chat may do without asking is Orca's permission setting, not the lane's: set it to `auto`, as a lane in a
+  terminal has.
 - **Closing.** Closing the terminal ends nothing. A reboot does: `lanes start` goes on, a session with its conversation.
 - **From a checkout.** `mvn package && tools/lanes-dev.sh serve` runs the build with nothing installed. It runs a copy, so a
   session may rebuild this program while it runs.

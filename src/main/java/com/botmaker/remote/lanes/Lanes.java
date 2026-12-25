@@ -321,22 +321,28 @@ final class Lanes {
     void kill(Lane lane) throws IOException {
         // A chat may go on without its lane's loop.
         if (LaneTmux.alive(lane.number()) && !LaneTmux.kill(lane.number())) throw new Refused("tmux could not stop it");
-        endChat(lane);
-        files.save(lane.number(), files.run(lane.number()).as(LaneState.INTERRUPTED, 0, "you stopped it"));
+        String left = endChat(lane) ? "" : "; its chat had not started yet: close it in Orca, or it works on alone";
+        files.save(lane.number(), files.run(lane.number()).as(LaneState.INTERRUPTED, 0, "you stopped it" + left));
         files.log(lane.number(), "killed by the user");
     }
 
     void remove(Lane lane) throws IOException {
         if (LaneTmux.alive(lane.number())) throw new Refused(lane.label() + " runs: stop it first");
-        endChat(lane);   // it may go on without its lane's loop
+        // It may go on without its lane's loop.
+        if (!endChat(lane)) throw new Refused("its chat had not started yet: close it in Orca, then remove " + lane.label());
         files.remove(lane.number());
     }
 
-    private void endChat(Lane lane) throws IOException {
+    /** Ends the Claude of the lane's chat. False when there is a chat whose Claude is not known, so cannot be ended. */
+    private boolean endChat(Lane lane) throws IOException {
         Optional<OrcaChat> chat = files.chat(lane.number());
-        if (chat.isEmpty()) return;
-        if (chat.get().conversation().isEmpty()) files.clearChat(lane.number());   // or one that comes late would be its
-        else past.end(chat.get().conversation());
+        if (chat.isEmpty()) return true;
+        if (chat.get().conversation().isEmpty()) {
+            files.clearChat(lane.number());   // or one that comes late would be the lane's
+            return false;
+        }
+        past.end(chat.get().conversation());
+        return true;
     }
 
     /** What git says of the lane's folder. The lanes work there meanwhile, so git takes no lock. */

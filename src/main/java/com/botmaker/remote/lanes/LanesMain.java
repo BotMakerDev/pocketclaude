@@ -421,7 +421,8 @@ public final class LanesMain {
             return 1;
         }
         lanes.kill(lane);
-        System.out.println("Stopped. `lanes start " + lane.number() + "` goes on with it.");
+        System.out.println("Stopped: " + files.run(lane.number()).detail() + ". `lanes start " + lane.number()
+                + "` goes on with it.");
         return 0;
     }
 
@@ -499,7 +500,9 @@ public final class LanesMain {
         // The loop chose it, and says when it changes; one that has ended says nothing any more.
         boolean chosen = lane.isPresent() && LaneTmux.alive(lane.get().number()) && !run.state().over()
                 && !run.account().isEmpty();
-        List<Accounts.Account> accounts = chosen ? List.of() : Accounts.list();
+        List<String> only = lane.map(Lane::accounts).orElse(List.of());
+        List<Accounts.Account> accounts = chosen ? List.of() : Accounts.list().stream()
+                .filter(a -> only.isEmpty() || only.contains(a.slot())).toList();
         return files.locked(() -> {
             Instant now = Instant.now();
             String slot = chosen ? run.account() : Accounts.forChat(accounts, files.slotOf(session),
