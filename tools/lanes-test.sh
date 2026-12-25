@@ -243,6 +243,31 @@ api lanes/1/stop '{}' >/dev/null
 waits work '.[0].over'
 api lanes/1/remove '{}' >/dev/null
 waits work '. == []'
+
+# A conversation begun in some terminal, gone on with from the page; a copy of it while it is open there.
+home="$(readlink -f "$work")"
+logs="$work/.claude/projects/$(echo "$home/project" | sed 's/[^A-Za-z0-9]/-/g')"
+mkdir -p "$logs" "$work/.claude/sessions"
+jq -nc --arg d "$home/project" '{type: "user", cwd: $d, entrypoint: "cli", message: {content: "said before"}},
+  {type: "ai-title", aiTitle: "An old talk"}' > "$logs/old-1.jsonl"
+waits past '.[0] | .id == "old-1" and .title == "An old talk" and .open == false and .lane == 0'
+jq -nc --argjson p "$$" '{pid: $p, sessionId: "old-1"}' > "$work/.claude/sessions/$$.json"
+api past/old-1/resume '{"copy": false}' | grep -q "open in a terminal" || fail "a conversation was opened twice"
+[ "$(api past/old-1/resume '{"copy": true}' | jq .number)" = 1 ] || fail "no copy was started"
+waits work '.[0] | .state == "YOUR_TURN" and .title == "An old talk"'
+grep -q -- '--resume old-1 --fork-session' "$work/runs" || fail "the copy was not one"
+waits lanes/1/chat '.part.lines[0].text == "said before"'
+rm "$work/.claude/sessions/$$.json"
+[ "$(api past/old-1/resume '{"copy": false}' | jq .number)" = 2 ] || fail "it was not gone on with"
+waits past '.[0].lane == 2'
+api past/old-1/resume '{"copy": false}' | grep -q "Session 2 has that" || fail "a lane's conversation was opened twice"
+waits work '.[1].state == "YOUR_TURN"'
+grep -q -- '--resume old-1 *$' "$work/runs" || fail "it was gone on with as a copy"
+api lanes/2/stop '{}' >/dev/null
+waits work '.[1].over'
+jq -nc --argjson p "$$" '{pid: $p, sessionId: "old-1"}' > "$work/.claude/sessions/$$.json"
+BOTMAKER_JAVA_OPTS="-Duser.home=$work" refuses "open in a terminal" lanes start 2
+api folders/find?words=proj | jq -e --arg d "$home/project" 'index($d) != null' >/dev/null || fail "the folder was not found"
 }
 
 "${part}_part"

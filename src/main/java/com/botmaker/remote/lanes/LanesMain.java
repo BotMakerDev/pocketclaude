@@ -19,6 +19,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -36,6 +37,9 @@ public final class LanesMain {
             lanes                       what runs, and what needs you
             lanes new [message]         open a session in this folder and talk to it
                   --dir D  --account N  --background
+            lanes past [words]          your conversations with an AI in any folder, the newest first
+            lanes resume <id>           go on with one of them here; the beginning of its id is enough
+                  --copy  --account N  --background
             lanes add <plan.md>         make a lane of a plan's phases
                   --phases 1,3-5  --dir D  --modules a,b  --accounts 1,3  --check "command"
             lanes start <n|all>         start a lane, or go on where it stopped
@@ -58,7 +62,7 @@ public final class LanesMain {
     /** The words of a command line, and its {@code --name value} options. */
     record Arguments(List<String> words, Map<String, List<String>> options) {
 
-        static final List<String> FLAGS = List.of("background");
+        static final List<String> FLAGS = List.of("background", "copy");
 
         static Arguments parse(List<String> args) {
             List<String> words = new ArrayList<>();
@@ -89,13 +93,14 @@ public final class LanesMain {
     }
 
     private static final int PORT = 7789;
+    private static final int PAST = 20;
 
     private final LaneFiles files;
     private final Lanes lanes;
 
     private LanesMain(LaneFiles files) {
         this.files = files;
-        this.lanes = new Lanes(files);
+        this.lanes = new Lanes(files, new Past(Path.of(System.getProperty("user.home"))));
     }
 
     /** @return the exit status */
@@ -119,6 +124,7 @@ public final class LanesMain {
         Arguments given = Arguments.parse(args.subList(1, args.size()));
         switch (args.getFirst()) {
             case "new" -> given.allow("dir", "account", "background");
+            case "resume" -> given.allow("copy", "account", "background");
             case "add" -> given.allow("phases", "dir", "modules", "accounts", "check");
             case "serve" -> given.allow("bind", "port");
             case "ask" -> given.allow("option");
@@ -126,6 +132,8 @@ public final class LanesMain {
         }
         return switch (args.getFirst()) {
             case "new" -> open(given);
+            case "past" -> past(given);
+            case "resume" -> resume(given);
             case "add" -> add(given);
             case "start" -> start(given);
             case "open" -> LaneTmux.open(running(given).number());
@@ -243,9 +251,38 @@ public final class LanesMain {
     private int open(Arguments given) throws Refused, IOException, InterruptedException {
         Path dir = folder(given);
         Lane session = lanes.talk(dir, accountOf(given), String.join(" ", given.words()));
-        System.out.println(session.label() + " starts in " + dir);
+        return show(session, given);
+    }
+
+    private static int show(Lane session, Arguments given) throws IOException, InterruptedException {
+        System.out.println(session.label() + " starts in " + session.dir());
         if (given.options().containsKey("background") || System.console() == null) return 0;
         return LaneTmux.open(session.number());
+    }
+
+    private int past(Arguments given) throws IOException {
+        List<String> words = given.words().stream().map(w -> w.toLowerCase(Locale.ROOT)).toList();
+        List<Past.Talk> found = lanes.past().talks().stream().filter(t -> {
+            String all = (t.title() + " " + t.last() + " " + t.dir() + " " + t.ai().displayName()).toLowerCase(Locale.ROOT);
+            return words.stream().allMatch(all::contains);
+        }).toList();
+        for (Past.Talk talk : found.subList(0, Math.min(PAST, found.size()))) {
+            System.out.println(talk.id() + "  " + DateTimeFormatter.ofPattern("d MMM HH:mm")
+                    .format(Instant.ofEpochMilli(talk.at()).atZone(ZoneId.systemDefault())) + "  " + talk.ai().displayName()
+                    + " in " + talk.dir() + (talk.open() ? ", open now" : "") + "\n    "
+                    + (talk.title().isEmpty() ? talk.last() : talk.title()));
+        }
+        if (found.isEmpty()) System.out.println("None found.");
+        if (found.size() > PAST) System.out.println((found.size() - PAST) + " older ones: `lanes past <words>` finds them");
+        return 0;
+    }
+
+    private int resume(Arguments given) throws Refused, IOException, InterruptedException {
+        if (given.words().size() != 1) throw new IllegalArgumentException("which conversation? `lanes past` has their ids");
+        String id = given.words().getFirst();
+        List<Past.Talk> found = lanes.past().talks().stream().filter(t -> t.id().startsWith(id)).toList();
+        if (found.size() != 1) throw new Refused((found.isEmpty() ? "no conversation " : "several conversations begin with ") + id);
+        return show(lanes.resume(found.getFirst(), given.options().containsKey("copy"), accountOf(given)), given);
     }
 
     private static List<String> accountOf(Arguments given) {

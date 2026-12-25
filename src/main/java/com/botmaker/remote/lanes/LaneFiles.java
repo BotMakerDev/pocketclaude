@@ -124,6 +124,15 @@ public final class LaneFiles {
         write(dir(lane).resolve("run.json"), run);
     }
 
+    /** The conversation a free session was made to go on with; empty for one of its own. */
+    Optional<Resumed> resumed(int lane) throws IOException {
+        return read(dir(lane).resolve("resumed.json"), Resumed.class);
+    }
+
+    void save(int lane, Resumed resumed) throws IOException {
+        write(dir(lane).resolve("resumed.json"), resumed);
+    }
+
     Optional<Question> question(int lane) throws IOException {
         return read(path(lane, Signal.QUESTION), Question.class);
     }

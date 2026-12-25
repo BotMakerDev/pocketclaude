@@ -120,6 +120,10 @@ one service. It is a **user** unit and the package enables nothing: this program
   the `#` of the address, which no browser sends. `page.js` sets text, never HTML, and the policy allows no inline script or style.
   `lanes serve` refuses to start inside a Claude session, since its key answers requests. That stops slips, not evasion: a
   session runs as the user and could read the key's file.
+- **One conversation, one Claude** (2026-12-25, `Past`, `Lanes.resume`): one open in a terminal or held by a lane is refused,
+  or gone on with as a copy. What is open is read from Claude Code's own notes (`sessions/<pid>.json`), of every account. A
+  conversation is only ever one `Past` listed, never an id a request made up. A dialog Claude shows as it starts cannot be
+  answered from the page, so `Runner` turns each off (the browser's, the old conversation's summary).
 - **No API key and no account address in a lane**: `Runner.isNotTheSessions` drops the key, and an account is its slot.
   `tools/lanes-test.sh` runs the whole with a real tmux and a fake `cswap`; run it after any change there.
 

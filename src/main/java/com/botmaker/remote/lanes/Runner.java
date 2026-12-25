@@ -225,15 +225,20 @@ final class Runner {
             // Kept, for the next start: what says which conversation it was, and that its turn was over.
             if (signal != Signal.PROMPT && signal != Signal.STOP) files.clear(number, signal);
         }
-        List<String> arguments = new ArrayList<>(List.of("--name", Brief.name(lane)));
+        Optional<Resumed> resumed = files.resumed(number);
+        // One begun elsewhere keeps the name the user knows it by.
+        List<String> arguments = new ArrayList<>(resumed.isPresent() ? List.of() : List.of("--name", Brief.name(lane)));
         Path first = files.dir(number).resolve("message");
         if (!talk.isEmpty()) {
             arguments.addAll(List.of("--resume", talk));
+        } else if (resumed.isPresent()) {
+            arguments.addAll(List.of("--resume", resumed.get().id()));
+            if (resumed.get().copy()) arguments.add("--fork-session");
         } else if (Files.exists(first) && !Files.readString(first).isBlank()) {
             arguments.addAll(List.of("--", Files.readString(first)));   // it may begin with a dash
         }
         Run run = files.run(number);
-        files.log(number, (talk.isEmpty() ? "starts" : "goes on") + " on account " + run.account());
+        files.log(number, (talk.isEmpty() && resumed.isEmpty() ? "starts" : "goes on") + " on account " + run.account());
         int exit = claude(lane, run, lane.accounts().isEmpty() && !files.settings().useActiveLogin(), arguments);
         if (exit == 0) end(LaneState.STOPPED, "");
         else end(LaneState.INTERRUPTED, "Claude ended with status " + exit);
@@ -244,12 +249,15 @@ final class Runner {
             throws IOException, InterruptedException {
         List<String> command = new ArrayList<>(List.of("cswap", "run", run.account()));
         if (requireSession) command.add("--require-session");
-        command.addAll(List.of("--", "--settings", SessionSettings.json(files, lane)));
+        // Claude Code asks about the browser when it starts, in a dialog that only a terminal can answer.
+        command.addAll(List.of("--", "--no-chrome", "--settings", SessionSettings.json(files, lane)));
         command.addAll(arguments);
         ProcessBuilder builder = new ProcessBuilder(command).directory(Path.of(lane.dir()).toFile()).inheritIO();
         builder.environment().keySet().removeIf(Runner::isNotTheSessions);
         files.clearRequests(number);
         builder.environment().put("HARNESS_ASKED", files.flaggedFile(number).toString());
+        // Another such dialog: whether to go on with an old, long conversation from a summary of it.
+        builder.environment().put("CLAUDE_CODE_RESUME_TOKEN_THRESHOLD", "100000000");
         Process claude = builder.start();
         try {
             return watch(lane, claude, run);

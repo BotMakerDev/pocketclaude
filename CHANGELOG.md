@@ -14,6 +14,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   shows what runs and what waits for an answer; `stop` ends a lane after its phase.
 - **`lanes serve` shows and leads the lanes from a phone or a browser**, on the Tailscale address: each session as a chat,
   questions and permission requests as buttons, and new sessions and plans started from any project.
+- **A conversation begun in any terminal goes on in the lanes**: *Resume* on the page, `lanes past` and `lanes resume` in a
+  terminal. They list what you said to Claude Code and to Codex in every folder; only Claude's can be gone on with here.
+- **The page finds a project by its name**, in any folder of your home.
 - **`lanes answer` allows or refuses what Claude asks permission for**, and answers its question menus, with no need to open
   its terminal. A command a hook flagged as risky is looked at by a second Claude first, which allows it only when nothing
   would be lost.

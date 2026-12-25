@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Stream;
 
 import com.botmaker.remote.Dirs;
@@ -32,7 +33,10 @@ import com.botmaker.remote.lanes.LaneFiles.Signal;
  *   GET  /api/work                       every lane, with what it waits for
  *   GET  /api/accounts                   each account's use
  *   GET  /api/folders?path=              where a session can start, under home
- *   GET  /api/plans?dir=                 the plans a folder has
+ *   GET  /api/folders/find?words=        the folders of home whose path has those words
+ *   GET  /api/past                       the conversations held with an AI in any folder
+ *   POST /api/past/{id}/resume {copy}    goes on with one, or with a copy of it
+ *   GET  /api/plans?dir=                the plans a folder has
  *   GET  /api/plan?path=                 a plan's phases, and which lane has each
  *   POST /api/sessions {dir,account,message}
  *   POST /api/lanes    {dir,plan,phases,modules}    made and started
@@ -52,6 +56,7 @@ final class Page {
     private static final long ACCOUNTS_KEPT = 60_000;
     private static final int DIFF = 300_000;
     private static final int PLANS = 40;
+    private static final int RECENT = 10;
     private static final List<String> PLAN_FOLDERS = List.of("", "docs", "plans", "docs/plans", "docs/superpowers/plans");
 
     record Row(int number, String label, boolean free, String project, String dir, LaneState state, String stateName,
@@ -73,6 +78,11 @@ final class Page {
     record Folders(List<String> recent, Folder here) {
     }
 
+    /** @param lane the lane whose session it is; 0 for none */
+    record PastTalk(Past.Ai ai, String aiName, String id, String title, String last, String dir, long at, boolean open,
+                    int lane) {
+    }
+
     record PlanFile(String path, String name, int phases) {
     }
 
@@ -83,6 +93,7 @@ final class Page {
     private final Lanes lanes;
     private final Token token;
     private final Dirs dirs;
+    private final FolderSearch search;
     private List<Usage> accounts = List.of();
     private long accountsAt;
 
@@ -90,6 +101,7 @@ final class Page {
         this.lanes = lanes;
         this.token = token;
         this.dirs = dirs;
+        this.search = new FolderSearch(dirs.home());
     }
 
     Javalin start(String host, int port) {
@@ -117,6 +129,15 @@ final class Page {
         app.get("/api/work", ctx -> ctx.json(work()));
         app.get("/api/accounts", ctx -> ctx.json(accounts()));
         app.get("/api/folders", ctx -> ctx.json(folders(ctx.queryParam("path"))));
+        app.get("/api/folders/find", ctx -> ctx.json(search.find(Objects.requireNonNullElse(ctx.queryParam("words"), ""))));
+        app.get("/api/past", ctx -> ctx.json(past()));
+        app.post("/api/past/{id}/resume", ctx -> {
+            String id = ctx.pathParam("id");
+            Past.Talk talk = talks().stream().filter(t -> t.id().equals(id)).findFirst()
+                    .orElseThrow(() -> new Refused("no conversation " + id));
+            Lane made = lanes.resume(talk, JSON.readTree(ctx.body()).path("copy").asBoolean(), List.of());
+            ctx.json(Map.of("number", made.number()));
+        });
         app.get("/api/plans", ctx -> ctx.json(plans(folder(ctx.queryParam("dir")))));
         app.get("/api/plan", ctx -> ctx.json(phases(plan(ctx.queryParam("path")))));
         app.post("/api/sessions", ctx -> {
@@ -227,7 +248,8 @@ final class Page {
                 : null;
         return new Row(n, lane.label(), lane.free(), String.valueOf(Path.of(lane.dir()).getFileName()), lane.dir(),
                 run.state(), run.state().displayName(), run.state().needsUser(), over, run.detail(), run.phase(),
-                Lanes.title(lane, run.phase()), run.account(), run.since(), run.until(), lane.left().size(),
+                lane.free() ? lanes.files().resumed(n).map(Resumed::title).orElse("") : Lanes.title(lane, run.phase()),
+                run.account(), run.since(), run.until(), lane.left().size(),
                 lane.phases().size(), !over && lanes.files().stopAsked(n), requests, question);
     }
 
@@ -245,10 +267,24 @@ final class Page {
         return accounts;
     }
 
+    private List<PastTalk> past() throws IOException {
+        Map<String, Lane> holders = lanes.holders();
+        return talks().stream().map(t -> new PastTalk(t.ai(), t.ai().displayName(), t.id(), t.title(), t.last(), t.dir(),
+                t.at(), t.open(), holders.containsKey(t.id()) ? holders.get(t.id()).number() : 0)).toList();
+    }
+
+    /** Those the page may show and start: in a folder of home. */
+    private List<Past.Talk> talks() throws IOException {
+        return lanes.past().talks().stream().filter(t -> dirs.resolve(t.dir()).isPresent()).toList();
+    }
+
     private Folders folders(String path) throws IOException {
         List<String> recent = new ArrayList<>(dirs.recent());
-        for (Lane lane : lanes.files().lanes()) {
-            if (!recent.contains(lane.dir()) && dirs.resolve(lane.dir()).isPresent()) recent.add(lane.dir());
+        List<String> used = new ArrayList<>(lanes.files().lanes().stream().map(Lane::dir).toList());
+        // Not the scratch folders programs work in.
+        talks().stream().map(Past.Talk::dir).filter(d -> !d.contains("/.")).forEach(used::add);
+        for (String dir : used) {
+            if (recent.size() < RECENT && !recent.contains(dir) && dirs.resolve(dir).isPresent()) recent.add(dir);
         }
         Dirs.Listing here = dirs.list(path)
                 .orElseThrow(() -> new Refused("no folder " + path + " in your home"));
@@ -288,6 +324,10 @@ final class Page {
 
     private Talk chat(Lane lane, String since, String before) throws IOException {
         String log = log(lane);
+        // A copy has a log of its own only once something was said in it.
+        if (log.isEmpty() || !Files.exists(Path.of(log))) {
+            log = lanes.files().resumed(lane.number()).map(Resumed::log).orElse("");
+        }
         if (log.isEmpty() || !Files.exists(Path.of(log))) return new Talk("", new Chat.Part(0, 0, List.of()));
         Path file = Path.of(log);
         String name = file.getFileName().toString();

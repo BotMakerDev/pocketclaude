@@ -164,6 +164,8 @@ phone detaches, and ends when the window closes: the app then goes back to the l
 
 ```bash
 lanes new "Fix the login page"     # a free session in this folder, shown here; Ctrl-b then d leaves it running
+lanes past login                   # your conversations with an AI, in any folder, that have this word
+lanes resume 3f2a                  # goes on with one here, by the beginning of its id; --copy leaves it as it is
 lanes add plan.md --phases 1-4     # a lane: these phases, one after the other
 lanes start 2                      # it works alone, a new session for each phase
 lanes                              # what runs, and what needs you
@@ -173,7 +175,9 @@ lanes stop 2                       # smoothly: a lane after its phase, a session
 ```
 
 **`lanes serve` is all of it as a page**, for a phone or a browser: every session as a chat, what waits for you on top, and
-*New* to start a session or a plan in any folder of your home. Open the address it prints, or scan its code. It is served
+*New* to start a session or a plan in any folder of your home, found by its name. *Resume* lists the conversations you had
+with Claude Code or Codex in any folder, and goes on with one of Claude's; for one of Codex it shows the command to type.
+One still open in a terminal is ended there first, or gone on with as a copy. Open the address it prints, or scan its code. It is served
 on this computer's Tailscale address and nowhere else, port 7789; `--bind` and `--port` change that. The address holds the
 key (`~/.config/botmaker/lanes-token`): whoever has it can start and lead your sessions. Ctrl-c ends the page only.
 

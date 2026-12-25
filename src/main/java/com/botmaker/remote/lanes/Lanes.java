@@ -22,9 +22,15 @@ final class Lanes {
     private static final Duration GIT = Duration.ofSeconds(20);
 
     private final LaneFiles files;
+    private final Past past;
 
-    Lanes(LaneFiles files) {
+    Lanes(LaneFiles files, Past past) {
         this.files = files;
+        this.past = past;
+    }
+
+    Past past() {
+        return past;
     }
 
     LaneFiles files() {
@@ -70,15 +76,62 @@ final class Lanes {
      * @param accounts its account's slot; empty for the freest
      */
     Lane talk(Path dir, List<String> accounts, String message) throws IOException {
-        Lane session = files.locked(() -> {
-            Lane made = new Lane(nextNumber(dir.toString()), "", dir.toString(), List.of(), List.of(), List.of(),
-                    accounts, "");
-            files.save(made);
-            return made;
-        });
+        Lane session = files.locked(() -> newSession(dir.toString(), accounts));
         Files.writeString(files.dir(session.number()).resolve("message"), message);
         launch(session);
         return session;
+    }
+
+    /** With the lock held. */
+    private Lane newSession(String dir, List<String> accounts) throws IOException {
+        Lane made = new Lane(nextNumber(dir), "", dir, List.of(), List.of(), List.of(), accounts, "");
+        files.save(made);
+        return made;
+    }
+
+    /**
+     * Opens a session that goes on with a conversation begun elsewhere, and starts it.
+     *
+     * @param copy leaves the conversation as it is and goes on with a copy of it
+     */
+    Lane resume(Past.Talk talk, boolean copy, List<String> accounts) throws IOException {
+        if (talk.ai() != Past.Ai.CLAUDE) {
+            throw new Refused("lanes leads Claude only, for now. In a terminal, in " + talk.dir() + ": codex resume "
+                    + talk.id());
+        }
+        Lane session = files.locked(() -> {
+            Lane holder = copy ? null : holders().get(talk.id());
+            if (holder != null) throw new Refused(holder.label() + " has that conversation: go on with it there");
+            // Two programs would each write their own end of one conversation.
+            if (talk.open() && !copy) {
+                throw new Refused("that conversation is open in a terminal: end it there with /exit first, or go on with a copy");
+            }
+            Lane made = newSession(talk.dir(), accounts);
+            files.save(made.number(), new Resumed(talk.id(), talk.title(), talk.log(), copy));
+            return made;
+        });
+        launch(session);
+        return session;
+    }
+
+    /**
+     * The lanes by the conversation their session has. A free session keeps its own when it ends, since started again it
+     * goes on with it; a phase never does.
+     */
+    Map<String, Lane> holders() throws IOException {
+        Map<String, Lane> holders = new HashMap<>();
+        for (Lane lane : files.lanes()) {
+            String talk = conversation(lane.number());
+            if (!talk.isEmpty() && (lane.free() || LaneTmux.alive(lane.number()))) holders.putIfAbsent(talk, lane);
+        }
+        return holders;
+    }
+
+    /** The conversation of the lane's session, by Claude Code's id of it; empty when it has none yet. */
+    private String conversation(int n) throws IOException {
+        String prompted = files.input(n, Signal.PROMPT).path("session_id").asText("");
+        if (!prompted.isEmpty()) return prompted;
+        return files.resumed(n).filter(r -> !r.copy()).map(Resumed::id).orElse("");
     }
 
     /**
@@ -166,6 +219,9 @@ final class Lanes {
         files.locked(() -> {
             if (LaneTmux.alive(n)) throw new Refused(lane.label() + " runs already");
             if (!lane.free() && lane.next().isEmpty()) throw new Refused(lane.label() + " has no phase left");
+            if (lane.free() && past.open().contains(conversation(n))) {
+                throw new Refused(lane.label() + "'s conversation is open in a terminal: end it there with /exit first");
+            }
             files.askStop(n, false);
             files.clear(n, Signal.STARTED);   // or a message would be typed where no Claude reads yet
             files.save(n, new Run(LaneState.WORKING, "", "", System.currentTimeMillis(), 0, "starting"));

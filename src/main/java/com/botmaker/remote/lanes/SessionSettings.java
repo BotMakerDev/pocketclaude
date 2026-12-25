@@ -30,7 +30,7 @@ final class SessionSettings {
         int lane = of.number();
         ObjectNode root = JSON.createObjectNode();
         ObjectNode hooks = root.putObject("hooks");
-        hook(hooks, "SessionStart", "startup|resume", keep(files.path(lane, Signal.STARTED)));
+        hook(hooks, "SessionStart", "startup|resume|fork", keep(files.path(lane, Signal.STARTED)));
         hook(hooks, "UserPromptSubmit", "", keep(files.path(lane, Signal.PROMPT)));
         hook(hooks, "Stop", "", keep(files.path(lane, Signal.STOP)));
         hook(hooks, "StopFailure", "", keep(files.path(lane, Signal.FAILURE)));

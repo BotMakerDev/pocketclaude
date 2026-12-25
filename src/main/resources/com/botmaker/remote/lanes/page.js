@@ -202,17 +202,18 @@ function drawList(wait) {
       || location.hash === "#/lane/" + lane.number ? ".on" : ""), { href: "#/lane/" + lane.number },
     h("div.row", null, dot(lane), h("div.grow", null,
       h("div.cut", null, h("b", null, nameOf(lane)), " ", h("span.muted", null, lane.free ? lane.label.toLowerCase() : lane.project)),
-      lane.phase ? h("div.cut", null, "Phase " + lane.phase + ": " + lane.title) : null,
+      lane.title ? h("div.cut", null, (lane.phase ? "Phase " + lane.phase + ": " : "") + lane.title) : null,
       h("div.small.muted", null, stateOf(lane) + (lane.free ? "" : ", " + lane.left + " of " + lane.total + " phases left")))))
   const part = (title, lanes) => (lanes.length ? [h("h2", null, title), ...lanes.map(box)] : [])
   // Moved, a field loses its focus and the keyboard closes.
   const writing = list.contains(document.activeElement) ? document.activeElement : null
   const top = list.scrollTop
   list.replaceChildren(
-    h("div.row", null, h("h1.grow", null, "Work"), h("a.button.main", { href: "#/new" }, "New")),
+    h("div.row", null, h("h1.grow", null, "Work"), h("a.button", { href: "#/past" }, "Resume"),
+      h("a.button.main", { href: "#/new" }, "New")),
     ...(wait.length ? [h("h2", null, "Needs you (" + wait.length + ")"), ...wait.map((l) => asks.get(l.number).box)] : []),
     ...part("Lanes", work.filter((l) => !l.free)), ...part("Sessions", work.filter((l) => l.free)),
-    work.length ? "" : h("p.muted", null, "Nothing runs. New starts a session or a plan."))
+    work.length ? "" : h("p.muted", null, "Nothing runs. New starts a session or a plan; Resume goes on with a conversation you had."))
   list.scrollTop = top
   if (writing?.isConnected) writing.focus()
 }
@@ -471,7 +472,7 @@ function laneView(number) {
       return
     }
     title.replaceChildren(
-      h("div.cut", null, h("b", null, l.free ? l.project + ", " + l.label.toLowerCase() : l.label + (l.phase ? ", phase " + l.phase + ": " + l.title : ""))),
+      h("div.cut", null, h("b", null, l.free ? (l.title || l.project) + ", " + l.label.toLowerCase() : l.label + (l.phase ? ", phase " + l.phase + ": " + l.title : ""))),
       h("div.small.muted.cut", null, (l.account ? "Account " + l.account + ", " : "") + stateOf(l)))
     const waits = work.filter((o) => o.needsUser && o.number !== number)
     others.replaceChildren(...waits.slice(0, 1).map((o) => h("a.box", { href: waits.length > 1 ? "#/" : "#/lane/" + o.number },
@@ -531,6 +532,90 @@ function changesView(number, ending) {
   return {}
 }
 
+// --- the conversations held in any folder
+
+const SHOWN = 30
+
+function pastView() {
+  const search = h("input", { type: "search", placeholder: "Search by name, words or folder", "aria-label": "Search conversations" })
+  const found = h("div", null, h("p.muted", null, "Reading…"))
+  let talks = []
+  let chosen = ""
+  let shown = SHOWN
+  let resuming = false
+
+  function choices(talk) {
+    const quoted = (text) => "'" + text.replaceAll("'", "'\\''") + "'"
+    if (talk.ai !== "CLAUDE") {
+      return [h("p.small.muted", null, talk.aiName + " is not led from here yet. In a terminal on the computer:"),
+        h("pre", null, "cd " + quoted(talk.dir) + " && codex resume " + quoted(talk.id))]
+    }
+    const go = (words, copy, main) => {
+      const button = h("button" + (main ? ".main" : ""), { onclick: () => resume(button, talk, copy) }, words)
+      button.disabled = resuming
+      return button
+    }
+    if (talk.lane) {
+      return [h("div.buttons", null, h("a.button.main", { href: "#/lane/" + talk.lane }, "Open session " + talk.lane),
+        go("Go on with a copy", true, false))]
+    }
+    if (!talk.open) return [h("div.buttons", null, go("Go on with it", false, true), go("Go on with a copy", true, false))]
+    return [h("p.small.muted", null, "It is open in a terminal. To go on with it here, end it there first, with /exit. "
+      + "A copy starts from what was said so far; the one in the terminal does not see what you do in it."),
+      h("div.buttons", null, go("Go on with a copy", true, true), h("button", { onclick: (e) => act(e.currentTarget, read) }, "I ended it: look again"))]
+  }
+
+  async function resume(button, talk, copy) {
+    let made
+    resuming = true   // the list may be drawn again before the answer comes
+    const worked = await act(button, async () => {
+      made = await api("past/" + encodeURIComponent(talk.id) + "/resume", { copy })
+      work = await api("work")
+    })
+    resuming = false
+    drawFound()
+    if (worked) location.hash = "#/lane/" + made.number
+  }
+
+  function drawFound() {
+    const words = search.value.toLowerCase().split(/\s+/).filter(Boolean)
+    const fits = talks.filter((t) => {
+      const all = [t.title, t.last, t.dir, t.aiName].join(" ").toLowerCase()
+      return words.every((w) => all.includes(w))
+    })
+    found.replaceChildren(...fits.slice(0, shown).map((talk) => {
+      const on = talk.id === chosen
+      return h("div.box" + (on ? ".on" : ""), null,
+        h("button.plain", { "aria-expanded": String(on), onclick: () => { chosen = on ? "" : talk.id; drawFound() } },
+          h("div.cut", null, h("b", null, talk.title || talk.last || "No name")),
+          talk.title && talk.last ? h("div.cut", null, "You: " + talk.last) : null,
+          h("div.small.muted.cut", null, [talk.dir.split("/").at(-1), talk.aiName, when(talk.at),
+            talk.lane ? "session " + talk.lane : talk.open ? "open in a terminal" : ""].filter(Boolean).join(", "))),
+        ...(on ? [h("p.small.muted", null, talk.dir), ...choices(talk)] : []))
+    }), fits.length ? "" : h("p.muted", null, talks.length ? "None has those words." : "No conversation was found."),
+    fits.length > shown ? h("button", { onclick: () => { shown += SHOWN; drawFound() } }, "Show older ones (" + (fits.length - shown) + ")") : "")
+  }
+
+  async function read() {
+    talks = await api("past")
+    drawFound()
+  }
+
+  search.addEventListener("input", () => { shown = SHOWN; drawFound() })
+  main.replaceChildren(h("div.head", null, h("a.button.back", { href: "#/" }, "Back"), h("b", null, "Resume"), h("div.grow", null, search)),
+    h("div.scroll", null, found))
+  read().catch((e) => found.replaceChildren(h("p", null, e.message)))
+  return {}
+}
+
+function when(at) {
+  const minutes = Math.floor((Date.now() - at) / 60000)
+  if (minutes < 1) return "now"
+  if (minutes < 60) return minutes + " min ago"
+  if (minutes < 24 * 60) return Math.floor(minutes / 60) + " h ago"
+  return new Date(at).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })
+}
+
 // --- a new session or lane
 
 function newView() {
@@ -546,14 +631,32 @@ function newView() {
   const modules = h("input", { placeholder: "All of the folder", "aria-label": "What it may change" })
   const phases = h("div")
 
-  const pick = (path) => { dir = path; plan = ""; drawFolders(); drawWhat() }
+  const search = h("input", { type: "search", placeholder: "Search a folder by name", "aria-label": "Search a folder" })
+  const pick = (path) => { dir = path; plan = ""; search.value = ""; drawFolders(); drawWhat() }
   let recent = []
+  let searching
+  search.addEventListener("input", () => {
+    clearTimeout(searching)
+    searching = setTimeout(find, 200)
+  })
+
+  async function find() {
+    const words = search.value.trim()
+    if (!words) return drawFolders()
+    try {
+      const paths = await api("folders/find?words=" + encodeURIComponent(words))
+      if (words !== search.value.trim()) return   // typed on, or picked, meanwhile
+      folders.replaceChildren(...choice(paths), paths.length ? "" : h("p.muted", null, "No folder has those words in its path."))
+    } catch (e) { notice(e.message) }
+  }
+
+  const choice = (paths) => paths.map((path) => h("button.box" + (path === dir ? ".on" : ""), { onclick: () => pick(path) },
+    h("b", null, path.split("/").at(-1)), h("div.small.muted", null, path)))
+
   async function drawFolders(browse) {
     if (browse === undefined) {
-      const shown = recent.includes(dir) || !dir ? recent : [dir, ...recent]
-      folders.replaceChildren(...shown.map((path) => h("button.box" + (path === dir ? ".on" : ""), { onclick: () => pick(path) },
-        h("b", null, path.split("/").at(-1)), h("div.small.muted", null, path))),
-      h("button", { onclick: () => drawFolders("") }, "Another folder"))
+      folders.replaceChildren(...choice(recent.includes(dir) || !dir ? recent : [dir, ...recent]),
+        h("button", { onclick: () => drawFolders("") }, "Look through the folders"))
       return
     }
     try {
@@ -619,10 +722,10 @@ function newView() {
   }
 
   main.replaceChildren(h("div.head", null, h("a.button.back", { href: "#/" }, "Back"), h("b.grow", null, "New")),
-    h("div.scroll", null, h("h2", null, "Project"), folders, h("h2", null, "What to do"), kind, what),
+    h("div.scroll", null, h("h2", null, "Project"), h("div.search", null, search), folders, h("h2", null, "What to do"), kind, what),
     h("div.foot", null, h("div.row", null, start)))
   drawWhat()
-  api("folders").then((f) => { recent = f.recent; if (!dir) dir = recent[0] ?? ""; drawFolders(); drawWhat() })
+  api("folders").then((f) => { recent = f.recent; if (!dir) dir = recent[0] ?? ""; if (!search.value.trim()) drawFolders(); drawWhat() })
     .catch((e) => notice(e.message))
   api("accounts").then((all) => account.append(...all.map((a) => h("option", { value: a.slot }, "Account " + a.slot + ": "
       + (a.known ? a.fiveHour + "% of 5 hours, " + a.sevenDay + "% of 7 days used" : "use not known")
@@ -641,6 +744,8 @@ function route() {
     view = part ? changesView(Number(number), part === "end") : laneView(Number(number))
   } else if (place === "new") {
     view = newView()
+  } else if (place === "past") {
+    view = pastView()
   } else {
     view = null
     main.replaceChildren(h("div.scroll", null, h("p.muted", null, "Choose a lane or a session, or start a new one.")))

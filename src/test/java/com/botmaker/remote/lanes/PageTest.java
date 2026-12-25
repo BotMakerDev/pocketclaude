@@ -51,7 +51,7 @@ class PageTest {
         Files.writeString(home.resolve("project/docs/plan.md"), "## Phase 1 — First\n## Phase 2 — Second (ask) (after 1)\n");
         Files.writeString(dir.resolve("outside/plan.md"), "## Phase 1 — First\n");
         LaneFiles files = new LaneFiles(dir.resolve("lanes"), dir.resolve("lanes.json"));
-        app = new Page(new Lanes(files), token, new Dirs(home, dir.resolve("recent"))).start("127.0.0.1", 0);
+        app = new Page(new Lanes(files, new Past(home)), token, new Dirs(home, dir.resolve("recent"))).start("127.0.0.1", 0);
     }
 
     @AfterEach
