@@ -8,7 +8,10 @@ import io.javalin.Javalin;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
+
+import com.botmaker.remote.lanes.LanesMain;
 
 /**
  * {@code java -jar pocketclaude-all.jar [--pair] [--doctor] [--port 7788] [--bind <ip> | --lan]
@@ -17,6 +20,8 @@ import java.util.Optional;
  * <p>{@code --lan} binds the local network address ({@link Lan}), with a warning on every start; {@code --doctor}
  * prints why a phone cannot reach the server ({@link Doctor}) and binds nothing. There is no public-tunnel
  * option, by rule: this serves a shell.
+ *
+ * <p>{@code lanes ...} as the first word is another program in the same jar ({@link LanesMain}): it serves nothing.
  *
  * <p>Starts, prints the pairing URL and its QR code, serves until killed. Meant to run as a systemd user
  * unit ({@code tools/botmaker-remote.service}); started by hand it prints the same and the QR is what the
@@ -90,6 +95,10 @@ public final class RemoteServer {
     }
 
     public static void main(String[] args) throws IOException {
+        if (args.length > 0 && args[0].equals("lanes")) {
+            System.exit(LanesMain.run(List.of(args).subList(1, args.length)));
+            return;
+        }
         Options options;
         try {
             options = Options.parse(args);

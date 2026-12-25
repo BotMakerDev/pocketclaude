@@ -158,6 +158,32 @@ The phone attaches through a **session of its own** that holds only the window i
 so opening window 2 on the phone does not swap the desktop terminal to window 2. The view is destroyed when the
 phone detaches, and ends when the window closes: the app then goes back to the list and says so.
 
+## Lanes — work that goes on by itself
+
+`lanes` is a command of its own in the same package. It needs `tmux`, `cswap` and `claude`, not the server.
+
+```bash
+lanes new "Fix the login page"     # a free session in this folder, shown here; Ctrl-b then d leaves it running
+lanes add plan.md --phases 1-4     # a lane: these phases, one after the other
+lanes start 2                      # it works alone, a new session for each phase
+lanes                              # what runs, and what needs you
+lanes answer 2 1                   # its question's first option; words work too
+lanes stop 2                       # smoothly: a lane after its phase, a session after its turn
+```
+
+A plan is Markdown whose phases are headings: `## Phase 2 — title (ask) (after 1)`. `(ask)` makes the session ask you
+before it decides, and `(after 1)` makes it wait for phase 1, in whatever lane that is.
+
+- **Accounts.** Each phase starts on the account with the most room: under 80% of its 5 hours and 90% of its 7 days. When
+  none has room, it waits. The account that is your default login is left to you. `--account 3` picks one for a session.
+- **Limits.** `~/.config/botmaker/lanes.json` changes them:
+  `{"maxLanes": 3, "fiveHour": 80, "sevenDay": 90, "useActiveLogin": false, "accounts": {"3": 50}}`.
+- **What a lane may do.** It runs in Claude Code's `auto` permission mode, and is told to commit, merge and push on its
+  own. It is told to ask before a force push, a release, or deleting outside the project: an instruction, not a lock.
+- **How a phase ends.** The session must write a handoff note (`.handoff/lane-2.md`), and pass `--check "command"` if the
+  lane has one. A phase that ends without that shows as interrupted, and is never started again by itself.
+- **Closing.** Closing the terminal ends nothing. A reboot does: `lanes start` goes on, a session with its conversation.
+
 ## Releasing
 
 From the umbrella: `sluice release --pocketclaude <version>`. The GitHub Release carries

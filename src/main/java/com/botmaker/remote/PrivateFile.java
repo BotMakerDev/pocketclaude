@@ -18,7 +18,7 @@ import java.util.Set;
  *
  * <p>On a file system without POSIX permissions, the folder it sits in is what keeps it.
  */
-final class PrivateFile {
+public final class PrivateFile {
 
     private static final Set<PosixFilePermission> OWNER_ONLY = PosixFilePermissions.fromString("rw-------");
 
@@ -26,7 +26,7 @@ final class PrivateFile {
     }
 
     /** Writes {@code text} to {@code file}, whole or not at all, in place of what it held. */
-    static void write(Path file, String text) throws IOException {
+    public static void write(Path file, String text) throws IOException {
         Path target = file.toAbsolutePath();
         Path folder = Files.createDirectories(target.getParent());
         FileAttribute<?>[] attributes = posix(folder)

@@ -7,6 +7,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **The `lanes` command**: runs a plan's phases on their own, several lanes at once, each phase on the Claude account with
+  the most room. It also opens free sessions to talk to, which go on under another account when started again. `lanes`
+  shows what runs and what waits for an answer; `stop` ends a lane after its phase. Nothing of it is on the phone yet.
+
 ### Changed
 
 - The rpm and the deb are built with a fixed version of `nfpm`, checked against its sum.

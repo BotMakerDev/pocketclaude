@@ -102,6 +102,15 @@ one service. It is a **user** unit and the package enables nothing: this program
   `Tmux.type`, literally, after the window left its scrolled-back view.
 - **A WebSocket's token is checked in `wsBeforeUpgrade`** (2026-12-24, `SocketTokenTest`): the handshake is answered 401.
   The test's server is on the loopback and its terminal windows are never numbers, so it reaches no tmux.
+- **`lanes` is a second program in the same jar** (2026-12-25, package `lanes`, `RemoteServer.main`'s first word): it
+  opens no port and shares no state with the server. Each lane is a tmux session on a tmux server of its own
+  (`-L lanes`), running `lanes run N`; there is no daemon. State is JSON files under `~/.local/state/botmaker/lanes`, one
+  writer each, and any screen of the lanes reads those. A lane with no plan is a free session.
+- **The loop decides nothing about the work**: it answers no question, never starts a half-done phase again by itself, and
+  types nothing into a free session but `/exit`, once asked. What the signals mean is `Watch`, which is pure
+  (`WatchTest`). Claude's hooks reach a lane through `--settings`; nothing in `~/.claude` changes.
+- **No API key and no account address in a lane**: `Runner.isNotTheSessions` drops the key, and an account is its slot.
+  `tools/lanes-test.sh` runs the whole with a real tmux and a fake `cswap`; run it after any change there.
 
 ## Building
 

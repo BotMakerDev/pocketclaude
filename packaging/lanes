@@ -1,0 +1,12 @@
+#!/bin/sh
+# The `lanes` command, installed beside `pocketclaude`, whose jar it runs: `lanes start 1` is
+# `pocketclaude lanes start 1` with a small heap, since one runs for each lane for hours.
+#
+# LANES_COMMAND tells the program how to run itself again, in the lane's own tmux session.
+set -eu
+here="$(dirname "$(readlink -f "$0")")"
+LANES_COMMAND="$here/lanes"
+BOTMAKER_JAVA_OPTS="${BOTMAKER_JAVA_OPTS:-} -Xmx96m -XX:+UseSerialGC -XX:TieredStopAtLevel=1"
+PATH="$here:$PATH"
+export LANES_COMMAND BOTMAKER_JAVA_OPTS PATH
+exec "$here/pocketclaude" lanes "$@"

@@ -42,6 +42,10 @@ jobs:
       - name: install.sh run again updates a running server
         run: tools/install-test.sh
 
+      # A real tmux, and a fake cswap in place of Claude.
+      - name: Lanes run a plan and a free session from start to end
+        run: tools/lanes-test.sh
+
       # The shaded jar has to start: a shade configuration that loses the manifest transformer builds,
       # publishes, and answers `no main manifest attribute` to the first person who downloads it. With no
       # tailscale0 on the runner and no --bind the server refuses to start — exit 1 with the sentence — and

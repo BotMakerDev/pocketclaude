@@ -36,6 +36,8 @@ chmod +x "$bin/botmaker-remote-hook"
 # service's.
 cp "$here/../packaging/pocketclaude" "$bin/pocketclaude"
 chmod +x "$bin/pocketclaude"
+cp "$here/../packaging/lanes" "$bin/lanes"
+chmod +x "$bin/lanes"
 cp "$here/botmaker-remote.service" "$units/botmaker-remote.service"
 
 systemctl --user daemon-reload

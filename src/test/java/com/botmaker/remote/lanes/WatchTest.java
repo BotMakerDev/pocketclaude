@@ -1,0 +1,158 @@
+// SPDX-FileCopyrightText: 2026 LiQiyeDev
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
+package com.botmaker.remote.lanes;
+
+import org.junit.jupiter.api.Test;
+
+import com.botmaker.remote.lanes.Watch.Action;
+import com.botmaker.remote.lanes.Watch.Signals;
+import com.botmaker.remote.lanes.Watch.Step;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+class WatchTest {
+
+    private static final long QUIET = Watch.QUIET.toMillis();
+
+    /** A session up at 10 whose first prompt came at 20; each test changes what it is about. */
+    private static final class Seen {
+        long started = 10;
+        long prompt = 20;
+        long userTyped = 20;
+        long stop;
+        boolean busy;
+        long failure;
+        String kind = "";
+        long notice;
+        long question;
+        long done;
+        long limitEnds;
+        long nudged;
+        long continued;
+        boolean watched;
+
+        Signals signals() {
+            return new Signals(1, started, prompt, userTyped, stop, busy, failure, kind, notice, "may it?", question,
+                    "Which?", done, limitEnds, nudged, continued, watched);
+        }
+
+        void is(long now, LaneState state, Action action) {
+            Step step = Watch.step(signals(), now);
+            assertEquals(state, step.state());
+            assertEquals(action, step.action());
+        }
+
+        void freeIs(boolean stopAsked, LaneState state, Action action) {
+            Step step = Watch.free(signals(), stopAsked);
+            assertEquals(state, step.state());
+            assertEquals(action, step.action());
+        }
+    }
+
+    private final Seen seen = new Seen();
+
+    @Test
+    void aSessionThatNeverStartsNeedsALook() {
+        seen.started = 0;
+        seen.is(30, LaneState.WORKING, Action.NONE);
+        seen.is(2 + Watch.START.toMillis(), LaneState.LOOK, Action.NONE);
+    }
+
+    @Test
+    void aQuestionStaysOpenUntilTheUserTypes() {
+        seen.question = 30;
+        seen.stop = 40;
+        seen.is(50 + QUIET, LaneState.ASKING, Action.NONE);
+        seen.prompt = 45;   // a prompt of Claude Code's own
+        seen.is(50, LaneState.ASKING, Action.NONE);
+        seen.userTyped = 50;
+        seen.is(60, LaneState.WORKING, Action.CLOSE_QUESTION);
+    }
+
+    @Test
+    void aPermissionEndsWithTheTurn() {
+        seen.notice = 30;
+        seen.is(40, LaneState.PERMISSION, Action.NONE);
+        seen.stop = 50;
+        seen.is(60, LaneState.WORKING, Action.NONE);
+    }
+
+    @Test
+    void aLimitIsWaitedForThenGoesOn() {
+        seen.failure = 30;
+        seen.kind = "rate_limit";
+        seen.limitEnds = 100;
+        seen.is(99, LaneState.WAITING_LIMIT, Action.NONE);
+        seen.is(100, LaneState.WAITING_LIMIT, Action.CONTINUE);
+        seen.continued = 100;
+        seen.is(101, LaneState.WORKING, Action.NONE);
+        seen.is(100 + Watch.START.toMillis(), LaneState.LOOK, Action.NONE);
+        seen.continued = 0;
+        seen.kind = "authentication_failed";
+        seen.is(100, LaneState.LOOK, Action.NONE);
+    }
+
+    @Test
+    void theIdleNoticeEndsOnlyATurnThatEndedSilently() {
+        assertEquals(80, Watch.stopped(20, 10, 0, 80));    // Esc
+        assertEquals(10, Watch.stopped(20, 10, 30, 90));   // a failure, which stays the last word
+        assertEquals(40, Watch.stopped(20, 40, 0, 100));
+    }
+
+    @Test
+    void aPermissionComesBeforeAQuestion() {
+        seen.question = 30;
+        seen.notice = 40;
+        seen.is(50, LaneState.PERMISSION, Action.NONE);
+    }
+
+    @Test
+    void aStoppedLaneIsToldOnceThenShown() {
+        seen.stop = 30;
+        seen.is(31 + QUIET, LaneState.WORKING, Action.NUDGE);
+        seen.busy = true;
+        seen.is(31 + QUIET, LaneState.WORKING, Action.NONE);
+        seen.busy = false;
+        seen.watched = true;
+        seen.is(31 + QUIET, LaneState.LOOK, Action.NONE);
+        seen.watched = false;
+        seen.nudged = 32;
+        seen.is(31 + QUIET, LaneState.LOOK, Action.NONE);
+    }
+
+    @Test
+    void aDonePhaseIsClosedOnceItsTurnEnds() {
+        seen.done = 30;
+        seen.is(40, LaneState.WORKING, Action.NONE);
+        seen.stop = 41;
+        seen.is(42, LaneState.WORKING, Action.EXIT);
+    }
+
+    @Test
+    void aFreeSessionIsOnlyClosedBetweenTurns() {
+        seen.freeIs(true, LaneState.WORKING, Action.NONE);
+        seen.stop = 30;
+        seen.freeIs(false, LaneState.YOUR_TURN, Action.NONE);
+        seen.freeIs(true, LaneState.WORKING, Action.EXIT);
+        seen.watched = true;   // a draft may be in its prompt
+        seen.freeIs(true, LaneState.YOUR_TURN, Action.NONE);
+        seen.watched = false;
+        seen.busy = true;
+        seen.freeIs(true, LaneState.YOUR_TURN, Action.NONE);
+    }
+
+    @Test
+    void aFreeSessionResumedMidTurnIsTheUsers() {
+        seen.started = 30;   // its last prompt, at 20, never got its Stop
+        seen.freeIs(false, LaneState.YOUR_TURN, Action.NONE);
+    }
+
+    @Test
+    void aFreeSessionAtItsLimitIsLeftToTheUser() {
+        seen.failure = 30;
+        seen.kind = "rate_limit";
+        seen.freeIs(false, LaneState.WAITING_LIMIT, Action.NONE);
+        seen.freeIs(true, LaneState.WORKING, Action.EXIT);
+    }
+}
