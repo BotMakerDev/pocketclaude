@@ -86,6 +86,17 @@ jobs:
           fi
           mv "$shaded" target/pocketclaude-all.jar
 
+      # Used only when its sum is the one here: change the version and the sum together.
+      - name: Fetch nfpm
+        env:
+          NFPM_VERSION: '2.43.0'
+          NFPM_SHA256: a80d5f724ed70b192ffa8a2bde469c013cef559c8afa3441eb51dd9a918beb6b
+        run: |
+          curl -fsSL -o /tmp/nfpm.tar.gz \
+            "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz"
+          echo "$NFPM_SHA256  /tmp/nfpm.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/nfpm.tar.gz -C /tmp nfpm
+
       # rpm + deb from ONE description, with a single Go binary rather than rpmbuild (absent from
       # ubuntu-latest), fakeroot, a .spec and a debian/ directory. See packaging/nfpm.yaml for why not
       # jpackage. The names are unversioned, like the jar's, because the README links
@@ -95,13 +106,9 @@ jobs:
       # package under gpgcheck=1, and a fork's tag build has no key. Same handling as botmaker-cli's.
       - name: Build the rpm and the deb
         env:
-          NFPM_VERSION: '2.43.0'
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           NFPM_RPM_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
         run: |
-          curl -fsSL -o /tmp/nfpm.tar.gz \
-            "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz"
-          tar -xzf /tmp/nfpm.tar.gz -C /tmp nfpm
           # The tag, not the pom: the tag is what the release named (the tag's pom agrees since 2026-10-06).
           export BOTMAKER_VERSION="${GITHUB_REF_NAME#v}"
           export NFPM_RPM_KEY_FILE=""
@@ -136,7 +143,7 @@ jobs:
           echo "JRELEASER_PROJECT_VERSION=$version" >> "$GITHUB_ENV"
 
       - name: Publish the release
-        uses: jreleaser/release-action@v2
+        uses: jreleaser/release-action@97b5e2f0e845de2fe1dbbdf451ac6a21233fafff # v2
         with:
           version: 1.25.0
           arguments: full-release

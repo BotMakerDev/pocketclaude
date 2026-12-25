@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- The rpm and the deb are built with a fixed version of `nfpm`, checked against its sum.
+
 ### Fixed
 
 - **A phone's terminal shows its own window and no other.** Its view holds only that window. When the window closes the
