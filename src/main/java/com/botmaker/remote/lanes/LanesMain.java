@@ -51,7 +51,7 @@ public final class LanesMain {
             lanes log <n>               what it did so far
             lanes remove <n>            forget one that is not running
             lanes accounts              each account's use
-            lanes account [id]          the account for a conversation, by Claude's id of it; `lanes-claude` asks this
+            lanes account [id]          what starts a conversation, by Claude's id of it, on its account; `lanes-claude` asks this
             lanes serve                 all of it as a page, for a phone or a browser, on this computer's Tailscale address
                   --port N  --bind IP
 
@@ -139,7 +139,7 @@ public final class LanesMain {
             case "resume" -> resume(given);
             case "add" -> add(given);
             case "start" -> start(given);
-            case "open" -> LaneTmux.open(running(given).number());
+            case "open" -> show(given);
             case "answer" -> answer(given);
             case "stop" -> stop(given);
             case "kill" -> kill(given);
@@ -202,7 +202,8 @@ public final class LanesMain {
             }
             text.append("      lanes answer ").append(n).append(options.isEmpty() ? " \"...\"" : " 1").append('\n');
         } else {
-            text.append("      lanes ").append(run.state().over() ? "start " : "open ").append(n).append('\n');
+            text.append("      ").append(run.state().over() ? "lanes start " + n : lanes.whereToOpen(n).replace("`", ""))
+                    .append('\n');
         }
         return text.toString();
     }
@@ -256,6 +257,15 @@ public final class LanesMain {
         Path dir = folder(given);
         Lane session = lanes.talk(dir, accountOf(given), String.join(" ", given.words()));
         return show(session, given);
+    }
+
+    private int show(Arguments given) throws IOException, InterruptedException {
+        Lane lane = running(given);
+        if (files.chat(lane.number()).isPresent()) {
+            throw new Refused(lane.label() + "'s phase is a chat in Orca, named \"" + Brief.name(lane,
+                    files.run(lane.number()).phase()) + "\": open it there");
+        }
+        return LaneTmux.open(lane.number());
     }
 
     private static int show(Lane session, Arguments given) throws IOException, InterruptedException {
@@ -398,7 +408,8 @@ public final class LanesMain {
     }
 
     private int kill(Arguments given) throws Refused, IOException {
-        Lane lane = running(given);
+        Lane lane = lane(given);
+        if (files.chat(lane.number()).isEmpty()) lanes.running(lane.number());
         Proc changed = Lanes.git(lane, "status", "--short");
         System.out.println(changed.ok() && changed.out().isBlank() ? "Nothing is uncommitted in " + lane.dir()
                 : "Not committed in " + lane.dir() + " (these files stay as they are):\n" + changed.out().stripTrailing());
@@ -442,26 +453,62 @@ public final class LanesMain {
     }
 
     /**
-     * Prints what {@code lanes-claude} gives {@code cswap run}: the slot, and the option that keeps the conversation off the
-     * default login, which cswap refuses for that login itself.
+     * Prints the command {@code lanes-claude} starts, one word a line: Claude on the conversation's account, off the default
+     * login unless the settings allow that. A lane's own chat also gets the lane's hooks and what its session may run.
      */
     private int account(Arguments given) throws IOException {
         if (given.words().size() > 1) throw new IllegalArgumentException("account takes one conversation");
         String session = given.words().isEmpty() ? "" : given.words().getFirst();
-        List<Accounts.Account> accounts = Accounts.list();
-        String slot = files.locked(() -> {
-            Instant now = Instant.now();
-            String last = files.chats().stream().filter(c -> c.session().equals(session)).map(ChatStart::slot)
-                    .findFirst().orElse("");
-            String chosen = Accounts.forChat(accounts, last, Busy.bySlot(files, 0, session, now.toEpochMilli()),
-                    files.settings(), now).slot();
-            if (!session.isEmpty()) {
-                files.save(new ChatStart(session, chosen, now.toEpochMilli()), now.minus(CHATS_KEPT).toEpochMilli());
-            }
-            return chosen;
-        });
-        System.out.println(slot + (files.settings().useActiveLogin() ? "" : " --require-session"));
+        Path dir = Path.of("").toRealPath();
+        List<String> command = new ArrayList<>();
+        List<String> options = new ArrayList<>();
+        Optional<Lane> lane = session.isEmpty() ? Optional.empty() : files.locked(() -> laneOf(session, dir.toString()));
+        if (lane.isPresent()) {
+            int n = lane.get().number();
+            command.add("HARNESS_ASKED=" + files.flaggedFile(n));
+            command.add("PATH=" + System.getenv("PATH"));   // its session runs `lanes`, which may not be installed
+            options.add("--plugin-dir=" + files.plugin(n));
+            options.add("--allowedTools=Bash(lanes done:*)");
+            options.add("--disallowedTools=Bash(lanes answer:*)");
+        }
+        command.addAll(List.of("cswap", "run", slot(session, lane)));
+        if (!files.settings().useActiveLogin()) command.add("--require-session");
+        command.add("--");
+        command.addAll(options);
+        command.forEach(System.out::println);
         return 0;
+    }
+
+    /** The lane whose chat this is; one that waits for its chat in this folder takes it. With the lock held. */
+    private Optional<Lane> laneOf(String session, String dir) throws IOException {
+        Lane waits = null;
+        for (Lane lane : files.lanes()) {
+            Optional<OrcaChat> chat = files.chat(lane.number());
+            if (chat.isEmpty()) continue;
+            if (chat.get().conversation().equals(session)) return Optional.of(lane);
+            if (lane.dir().equals(dir) && OrcaPhase.expected(chat.get(), System.currentTimeMillis())) waits = lane;
+        }
+        // One started before is somebody's, whatever a lane waits for.
+        if (waits == null || !files.slotOf(session).isEmpty()) return Optional.empty();
+        files.save(waits.number(), files.chat(waits.number()).orElseThrow().withConversation(session));
+        return Optional.of(waits);
+    }
+
+    private String slot(String session, Optional<Lane> lane) throws IOException {
+        Run run = lane.isPresent() ? files.run(lane.get().number()) : Run.NONE;
+        // The loop chose it, and says when it changes; one that has ended says nothing any more.
+        boolean chosen = lane.isPresent() && LaneTmux.alive(lane.get().number()) && !run.state().over()
+                && !run.account().isEmpty();
+        List<Accounts.Account> accounts = chosen ? List.of() : Accounts.list();
+        return files.locked(() -> {
+            Instant now = Instant.now();
+            String slot = chosen ? run.account() : Accounts.forChat(accounts, files.slotOf(session),
+                    Busy.bySlot(files, 0, session, now.toEpochMilli()), files.settings(), now).slot();
+            if (!session.isEmpty()) {
+                files.save(new ChatStart(session, slot, now.toEpochMilli()), now.minus(CHATS_KEPT).toEpochMilli());
+            }
+            return slot;
+        });
     }
 
     private static String usage(String window, Accounts.Usage usage) {
@@ -471,6 +518,7 @@ public final class LanesMain {
 
     private int ask(Arguments given) throws Refused, IOException {
         Lane lane = running(given);
+        if (files.chat(lane.number()).isPresent()) throw new Refused("ask it with the AskUserQuestion tool");
         if (given.words().size() != 2) throw new IllegalArgumentException("ask takes the lane and one quoted question");
         files.save(lane.number(), new Question(given.words().get(1),
                 given.options().getOrDefault("option", List.of()), System.currentTimeMillis()));
@@ -479,8 +527,9 @@ public final class LanesMain {
     }
 
     private int done(Arguments given) throws Refused, IOException, InterruptedException {
-        Lane lane = running(given);
+        Lane lane = lane(given);
         int n = lane.number();
+        if (files.chat(n).isEmpty()) lanes.running(n);   // a chat goes on without its lane's loop, which notes it later
         if (lane.free()) throw new Refused("a free session has no phase to finish");
         if (given.words().size() != 2) throw new IllegalArgumentException("done takes the lane and one quoted line");
         Optional<Question> open = files.question(n);

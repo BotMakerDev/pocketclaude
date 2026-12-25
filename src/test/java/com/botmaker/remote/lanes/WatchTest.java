@@ -13,6 +13,7 @@ import com.botmaker.remote.lanes.Watch.Signals;
 import com.botmaker.remote.lanes.Watch.Step;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class WatchTest {
 
@@ -135,6 +136,25 @@ class WatchTest {
         seen.watched = false;
         seen.nudged = 32;
         seen.is(31 + QUIET, LaneState.LOOK, Action.NONE);
+    }
+
+    @Test
+    void aChatInOrcaShowsWhatOnlyOrcaKnows() {
+        Signals now = seen.signals();
+        Step works = Watch.step(now, 40);
+        assertEquals(works, Watch.inOrca(works, now, false, false));
+        assertEquals(LaneState.ASKING, Watch.inOrca(works, now, true, false).state());
+        assertEquals(LaneState.LOOK, Watch.inOrca(works, now, true, true).state());
+
+        seen.done = 30;
+        seen.stop = 41;
+        Step ends = Watch.step(seen.signals(), 42);
+        assertEquals(Action.EXIT, Watch.inOrca(ends, seen.signals(), true, false).action());
+
+        Seen never = new Seen();
+        never.started = 0;
+        Step late = Watch.step(never.signals(), 2 + Watch.START.toMillis());
+        assertTrue(Watch.inOrca(late, never.signals(), false, false).detail().contains("lanes-claude"));
     }
 
     @Test

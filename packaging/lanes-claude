@@ -26,8 +26,12 @@ for argument in "$@"; do
 done
 case "$session" in *[!A-Za-z0-9-]*|-*) session="" ;; esac   # --resume with no id, or words to search for
 
-account="$("$lanes" account ${session:+"$session"})" || exit 1
+# One word a line: variables for `env`, then `cswap run` with the account.
+command="$("$lanes" account ${session:+"$session"})" || exit 1
 # A key would bill the conversation, and a folder would name another account.
 unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CONFIG_DIR LANES_COMMAND
-# shellcheck disable=SC2086   # the slot, and an option
-exec cswap run $account -- "$@"
+set -f
+IFS='
+'
+# shellcheck disable=SC2086   # split at the line ends only
+exec env $command "$@"

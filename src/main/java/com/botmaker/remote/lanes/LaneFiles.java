@@ -110,10 +110,9 @@ public final class LaneFiles {
 
     /** Forgets a lane; its handoff note, in the project, stays. */
     void remove(int number) throws IOException {
-        try (Stream<Path> inside = Files.list(dir(number))) {
-            for (Path file : inside.toList()) Files.delete(file);
+        try (Stream<Path> inside = Files.walk(dir(number))) {
+            for (Path file : inside.sorted(Comparator.reverseOrder()).toList()) Files.delete(file);
         }
-        Files.delete(dir(number));
     }
 
     /** The conversations other programs started, each on the account it had last. */
@@ -127,6 +126,29 @@ public final class LaneFiles {
         kept.removeIf(c -> c.session().equals(chat.session()) || c.at() < since);
         kept.add(chat);
         write(root.resolve("chats.json"), kept);
+    }
+
+    /** The slot a conversation another program started had last; empty when it is not known. */
+    String slotOf(String conversation) throws IOException {
+        return chats().stream().filter(c -> c.session().equals(conversation)).map(ChatStart::slot).findFirst().orElse("");
+    }
+
+    /** The chat in Orca that builds the lane's phase; empty when its phases are built in a terminal, or none is. */
+    Optional<OrcaChat> chat(int lane) throws IOException {
+        return read(dir(lane).resolve("orca.json"), OrcaChat.class);
+    }
+
+    void save(int lane, OrcaChat chat) throws IOException {
+        write(dir(lane).resolve("orca.json"), chat);
+    }
+
+    void clearChat(int lane) throws IOException {
+        Files.deleteIfExists(dir(lane).resolve("orca.json"));
+    }
+
+    /** The Claude Code plugin that holds the hooks of the lane's chat. */
+    Path plugin(int lane) {
+        return dir(lane).resolve("plugin");
     }
 
     Run run(int lane) throws IOException {

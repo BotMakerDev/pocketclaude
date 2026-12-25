@@ -7,9 +7,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 
+import com.botmaker.remote.PrivateFile;
 import com.botmaker.remote.lanes.LaneFiles.Signal;
 
 /**
@@ -27,8 +29,33 @@ final class SessionSettings {
     }
 
     static String json(LaneFiles files, Lane of) {
-        int lane = of.number();
         ObjectNode root = JSON.createObjectNode();
+        hooks(root, files, of.number());
+        ObjectNode permissions = root.putObject("permissions");
+        // The yes is the user's: no session gives it, to itself or to another.
+        ArrayNode denied = permissions.putArray("deny").add("Bash(lanes answer:*)");
+        if (of.free()) return root.toString();
+        permissions.putArray("allow").add("Bash(lanes ask:*)").add("Bash(lanes done:*)");
+        // A question of a lane may wait for days, longer than a hook does: it goes through `lanes ask`.
+        denied.add("AskUserQuestion");
+        return root.toString();
+    }
+
+    /**
+     * Writes the same hooks as a plugin, for a Claude that Orca starts: it gives {@code --settings} of its own, and only the
+     * last one counts.
+     */
+    static void writePlugin(LaneFiles files, Lane lane) throws IOException {
+        ObjectNode root = JSON.createObjectNode();
+        hooks(root, files, lane.number());
+        Path plugin = files.plugin(lane.number());
+        PrivateFile.write(plugin.resolve("hooks").resolve("hooks.json"), root.toString());
+        PrivateFile.write(plugin.resolve(".claude-plugin").resolve("plugin.json"), JSON.createObjectNode()
+                .put("name", "lane").put("version", "1.0.0").put("description", "Tells `lanes` how the chat goes")
+                .toString());
+    }
+
+    private static void hooks(ObjectNode root, LaneFiles files, int lane) {
         ObjectNode hooks = root.putObject("hooks");
         hook(hooks, "SessionStart", "startup|resume|fork", keep(files.path(lane, Signal.STARTED)));
         hook(hooks, "UserPromptSubmit", "", keep(files.path(lane, Signal.PROMPT)));
@@ -42,14 +69,6 @@ final class SessionSettings {
         hook(hooks, "PermissionRequest", "", ": > " + quoted(files.path(lane, Signal.ASKING)) + "; "
                 + quoted(Path.of(Lanes.self())) + " permission " + lane)
                 .put("timeout", A_DAY);
-        ObjectNode permissions = root.putObject("permissions");
-        // The yes is the user's: no session gives it, to itself or to another.
-        ArrayNode denied = permissions.putArray("deny").add("Bash(lanes answer:*)");
-        if (of.free()) return root.toString();
-        permissions.putArray("allow").add("Bash(lanes ask:*)").add("Bash(lanes done:*)");
-        // A question of a lane may wait for days, longer than a hook does: it goes through `lanes ask`.
-        denied.add("AskUserQuestion");
-        return root.toString();
     }
 
     /** Keeps which tool call or subagent has ended, only while a request is open: its dialog may have been answered in the terminal. */

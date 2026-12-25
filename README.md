@@ -201,6 +201,11 @@ before it decides, and `(after 1)` makes it wait for phase 1, in whatever lane t
   `lanes-claude` instead of `claude`, and each chat gets the account with the most room when it starts, so chats on several
   accounts run at once. A chat keeps its account while that is under the limits above,
   and otherwise moves the next time its Claude starts.
+- **A plan as chats in Orca.** With `"orca": "orca-ide"` in `lanes.json` (Orca's command on this computer) and the command
+  above, each phase of a plan is a chat in Orca, so it is followed and answered from Orca's phone app too. The session asks
+  with Claude's own question menu; `lanes` and `lanes answer` show and answer it as well. A phase whose account reaches its
+  limit goes on on another that has room. Closing the chat interrupts the lane; a lane whose own terminal ended takes its
+  chat up again with `lanes start`. A finished phase's chat stays there to read, with its Claude ended.
 - **Closing.** Closing the terminal ends nothing. A reboot does: `lanes start` goes on, a session with its conversation.
 - **From a checkout.** `mvn package && tools/lanes-dev.sh serve` runs the build with nothing installed. It runs a copy, so a
   session may rebuild this program while it runs.

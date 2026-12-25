@@ -2,9 +2,9 @@
 # SPDX-FileCopyrightText: 2026 LiQiyeDev
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #
-# lanes-test.sh [jar] [lane|session|page|chats] — the `lanes` command from start to end: the real jar and a real tmux, with a
+# lanes-test.sh [jar] [lane|session|page|chats|orca] — the `lanes` command from start to end: the real jar and a real tmux, with a
 # fake `cswap` that plays Claude. It fires the hooks it is given, and does what its brief says. With no part named, all
-# four run side by side.
+# five run side by side.
 #
 # Everything is under a folder of its own: the state, the settings, and the tmux server (its own TMUX_TMPDIR), so it
 # never reaches the lanes or the accounts of whoever runs it. Needs jq and tmux.
@@ -18,7 +18,7 @@ part="${2:-}"
 if [ -z "$part" ]; then
   status=0
   runs=()
-  for part in lane session page chats; do
+  for part in lane session page chats orca; do
     bash "$0" "$jar" "$part" > >(sed "s/^/$part: /") 2>&1 & runs+=($!)
   done
   for run in "${runs[@]}"; do wait "$run" || status=1; done
@@ -50,9 +50,13 @@ case " $* " in *" -p "*)   # the reviewer
   exit ;;
 esac
 echo "$*" | tr '\n' ' ' >> "$FAKE/runs"; echo >> "$FAKE/runs"
-prompt=""; previous=""
+prompt=""; previous=""; chat=""; conversation=talk-1
 for argument in "$@"; do
   [ "$previous" = --settings ] && settings="$argument"
+  case "$argument" in
+    --plugin-dir=*) settings="$(cat "${argument#*=}/hooks/hooks.json")"; chat=1 ;;
+    --session-id=*|--resume=*) conversation="${argument#*=}" ;;
+  esac
   previous="$argument"; prompt="$argument"
 done
 fire() {   # fire <event> <json>
@@ -69,9 +73,18 @@ call() { jq -nc --arg c "$1" --arg d "$PWD" '{tool_name: "Bash", tool_input: {co
 turn() {
   jq -nc --arg p "$1" '{type: "user", message: {content: $p}}' >> "$FAKE/talk.jsonl"
   fire UserPromptSubmit "$(jq -n --arg p "$1" --arg t "$FAKE/talk.jsonl" \
-    '{session_id: "talk-1", source: "user", prompt: $p, transcript_path: $t}')"
+    --arg s "$conversation" '{session_id: $s, source: "user", prompt: $p, transcript_path: $t}')"
   sleep 1
-  case "$1" in
+  case "$chat$1" in
+    1*"only this one: 1 "*)   # in Orca: the account's limit comes first
+      fire StopFailure '{"error": "rate_limit"}'; return ;;
+    1"Go on with the phase"*) mkdir -p .handoff; echo note > .handoff/lane-1.md; lanes done 1 "first works" ;;
+    1*"only this one: 2 "*)
+      lanes ask 1 "Which one?" 2>> "$FAKE/refused" || true
+      fire PermissionRequest '{"tool_name": "AskUserQuestion", "tool_input": {"questions":
+        [{"question": "Which one?", "options": [{"label": "red"}, {"label": "blue"}]}]}}' > "$FAKE/decided.new"
+      mv "$FAKE/decided.new" "$FAKE/decided"; echo note > .handoff/lane-1.md; lanes done 1 "second works" ;;
+    1*"only this one: 3 "*) ;;
     *"only this one: 1 "*) mkdir -p .handoff; echo note > .handoff/lane-1.md; lanes done 1 "first works" ;;
     *"only this one: 2 "*) lanes done 1 "too early" 2>> "$FAKE/refused"; lanes ask 1 "Which one?" --option red --option blue ;;
     drop) flag "git stash drop" false ;;
@@ -86,6 +99,11 @@ turn() {
   sleep 0.1
   fire Stop '{"background_tasks": [], "session_crons": []}'
 }
+if [ -n "$chat" ]; then
+  mkdir -p "$FAKE/.claude/sessions"
+  jq -nc --argjson p "$$" --arg s "$conversation" '{pid: $p, sessionId: $s}' > "$FAKE/.claude/sessions/$$.json"
+  [ -n "${HARNESS_ASKED:-}" ] || echo "no guard file" >> "$FAKE/leaks"
+fi
 fire SessionStart '{"source":"startup"}'
 sleep 0.1
 case " $* " in *" --resume "*) ;; *" -- "*" -- "*|*"only this one"*) turn "$prompt" ;; esac
@@ -294,6 +312,75 @@ chat -- --resume=ddd; ran 3 "-- --resume=ddd"        # words after -- are a mess
 [ ! -e "$work/leaks" ] || fail "an API key reached Claude"
 echo '#!/bin/sh' > "$work/bin/cswap"; echo 'echo "{\"accounts\":[]}"' >> "$work/bin/cswap"
 refuses "no account can be used" lanes-claude --resume=aaa
+}
+
+orca_part() {
+# A lane whose phases are chats in Orca: a limit, a question, its loop ended meanwhile, a chat that was closed.
+cat > "$work/bin/orca" <<'EOF'
+#!/usr/bin/env bash
+# Plays Orca: a chat is a Claude that reads its messages from a pipe, and that a message starts again once it has ended.
+said() { printf '%s' "$1" | tr '\n' ' ' >&3; echo >&3; }
+begin() {   # begin <chat> <option>
+  (cd "$(cat "$FAKE/chat-$1/dir")" && exec setsid lanes-claude "$2=claude-$1" < "$FAKE/chat-$1/pipe" >> "$FAKE/chat-$1/out" 2>&1) &
+  echo $! > "$FAKE/chat-$1/process"; echo $! >> "$FAKE/processes"
+}
+case "$1 $2" in
+  "agent launch")
+    shift 2
+    while [ $# -gt 0 ]; do
+      case "$1" in --worktree) dir="${2#path:}"; shift ;; --prompt) prompt="$2"; shift ;; esac
+      shift
+    done
+    if [ ! -e "$FAKE/known" ]; then echo '{"ok":false,"error":{"code":"selector_not_found","message":"no"}}'; exit 1; fi
+    id=$(($(ls -d "$FAKE"/chat-* 2>/dev/null | wc -l) + 1))
+    mkdir "$FAKE/chat-$id"; echo "$dir" > "$FAKE/chat-$id/dir"; mkfifo "$FAKE/chat-$id/pipe"
+    exec 3<> "$FAKE/chat-$id/pipe"
+    said "$prompt"; begin "$id" --session-id   # its Claude may come after the answer
+    echo "{\"ok\":true,\"result\":{\"outcome\":{\"kind\":\"structured\",\"sessionId\":\"$id\"}}}" ;;
+  "repo add") touch "$FAKE/known"; echo '{"ok":true,"result":{}}' ;;
+  "chat rename") echo "$6" >> "$FAKE/names"; echo '{"ok":true,"result":{}}' ;;
+  "agent send")
+    id="${4#orca_session_id:}"
+    exec 3<> "$FAKE/chat-$id/pipe"
+    said "$6"
+    kill -0 "$(cat "$FAKE/chat-$id/process")" 2>/dev/null || begin "$id" --resume
+    sleep 1; echo '{"ok":true,"result":{}}' ;;
+  "agent show")
+    if [ -e "$FAKE/closed" ]; then echo '{"ok":true,"result":{"places":[]}}'
+    else echo '{"ok":true,"result":{"places":[{"state":"working"}]}}'; fi ;;
+esac
+EOF
+chmod +x "$work/bin/orca"
+trap 'xargs -r kill < "$work/processes" 2>/dev/null || true; tmux -L lanes kill-server 2>/dev/null || true; rm -rf "$work"' EXIT
+export BOTMAKER_JAVA_OPTS="-Duser.home=$work"
+mkdir -p "$work/config/botmaker"
+echo '{"orca": "orca"}' > "$work/config/botmaker/lanes.json"
+lanes add "$work/plan.md" --phases 1-3 >/dev/null
+ANTHROPIC_API_KEY=not-a-key lanes start 1 >/dev/null
+shows "Lane 1 asks you: Which one?"
+grep -q "AskUserQuestion" "$work/refused" || fail "a chat asked with \`lanes ask\`"
+grep -q -- "^run 3 --require-session -- --plugin-dir=[^ ]*/1/plugin --allowedTools=Bash(lanes done:\*) .*--session-id=claude-1" \
+  "$work/runs" || fail "the first chat was not started as the lane's"
+grep -q -- "^run 1 .*--resume=claude-1" "$work/runs" || fail "at its limit, the chat did not go to the other account"
+[ "$(head -1 "$work/names")" = "lane 1, project phase 1: The first" ] || fail "the chat is named $(head -1 "$work/names")"
+refuses "is a chat in Orca" lanes open 1
+
+# Its loop ends; the chat goes on, and the lane takes it up again.
+tmux -L lanes kill-session -t =lane-1
+shows "Lane 1 interrupted: its terminal is gone"
+lanes start 1 >/dev/null
+shows "Lane 1 asks you: Which one?"
+lanes answer 1 2 >/dev/null
+decided '.updatedInput.answers["Which one?"]' blue
+shows "phase 3"
+[ "$(ls -d "$work"/chat-* | wc -l)" = 3 ] || fail "not one chat a phase"
+if kill -0 "$(cat "$work/chat-1/process")" 2>/dev/null; then fail "the Claude of a finished phase was left running"; fi
+sleep 2
+touch "$work/closed"
+shows "Lane 1 interrupted: its chat was closed"
+[ ! -e "$work/leaks" ] || fail "leaked, or without: $(cat "$work/leaks")"
+lanes remove 1 >/dev/null
+shows "Nothing runs."
 }
 
 "${part}_part"

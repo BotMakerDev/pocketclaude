@@ -18,21 +18,27 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * The conversations the user had with an AI in any folder, whoever started them, read from the logs each program keeps
  * under home. Those a program held with itself (a {@code claude -p}, a subagent) are left out.
  */
 final class Past {
+
+    /** How long an ended Claude may take to go before it is stopped for good. */
+    private static final Duration ENDING = Duration.ofSeconds(10);
 
     enum Ai {
         CLAUDE("Claude"), CODEX("Codex");
@@ -203,15 +209,36 @@ final class Past {
 
     /** The conversations a running Claude Code has open, on any account: each notes its own beside its settings. */
     Set<String> open() throws IOException {
+        return running().keySet();
+    }
+
+    /** Ends the Claude Code that has a conversation open, if one does. The conversation stays, and can be gone on with. */
+    void end(String conversation) throws IOException {
+        Long process = running().get(conversation);
+        ProcessHandle claude = process == null ? null : ProcessHandle.of(process).orElse(null);
+        if (claude == null) return;
+        claude.destroy();
+        try {
+            claude.onExit().get(ENDING.toSeconds(), TimeUnit.SECONDS);   // a message sent meanwhile would be lost with it
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException e) {
+            claude.destroyForcibly();
+        }
+    }
+
+    /** The conversations that are open, each with the process that has it. */
+    private Map<String, Long> running() throws IOException {
         List<Path> places = new ArrayList<>(List.of(home.resolve(".claude/sessions")));
         for (Path profile : inside(home.resolve(".local/share/claude-swap/sessions"), "*")) {
             places.add(profile.resolve("sessions"));
         }
-        Set<String> open = new HashSet<>();
+        Map<String, Long> open = new HashMap<>();
         for (Path place : places) {
             for (Path file : inside(place, "*.json")) {
                 try {
-                    parsed(Files.readString(file)).filter(Past::runs).ifPresent(e -> open.add(e.path("sessionId").asText()));
+                    parsed(Files.readString(file)).filter(Past::runs)
+                            .ifPresent(e -> open.put(e.path("sessionId").asText(), e.path("pid").asLong()));
                 } catch (NoSuchFileException e) {
                     // It ended meanwhile.
                 }

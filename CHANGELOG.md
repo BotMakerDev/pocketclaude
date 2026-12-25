@@ -23,6 +23,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **`lanes-claude` gives each chat of another program an account of its own.** Set as the Claude command in Orca, it starts
   every chat on the account with the most room, so chats on several accounts run at the same time.
+- **A plan's phases can run as chats in Orca**, followed and answered from its phone app: `"orca"` in `lanes.json` names
+  Orca's command. A phase whose account reaches its limit goes on on another one, and a lane started again takes up the
+  chat it had.
 
 ### Changed
 

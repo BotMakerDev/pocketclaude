@@ -96,6 +96,22 @@ final class Watch {
         return Step.of(LaneState.YOUR_TURN, busy ? "something still runs in the background" : "");
     }
 
+    /**
+     * The same step for a phase that is a chat in Orca, which has dialogs of its own.
+     *
+     * @param waits  Orca shows a dialog there that no request here is about
+     * @param silent Orca has not answered for a while
+     */
+    static Step inOrca(Step step, Signals s, boolean waits, boolean silent) {
+        if (silent) return Step.of(LaneState.LOOK, "Orca does not answer; its chat may go on without it");
+        if (step.action() != Action.NONE) return step;
+        if (s.started() == 0 && step.state() == LaneState.LOOK) {
+            return Step.of(LaneState.LOOK, "its chat has not started as this lane's. In Orca, the Command of the Claude agent "
+                    + "must be lanes-claude");
+        }
+        return waits && step.state() == LaneState.WORKING ? Step.of(LaneState.ASKING, "answer it in Orca") : step;
+    }
+
     private static Step starting(Signals s, long now) {
         return now - s.phaseStarted() < START.toMillis() ? Step.of(LaneState.WORKING, "starting")
                 : Step.of(LaneState.LOOK, "Claude has not started. A folder new to it asks for your trust first");

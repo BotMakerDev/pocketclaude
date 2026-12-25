@@ -14,6 +14,11 @@ final class Brief {
             + "If you need the user's decision, ask it with `lanes ask`. If the phase is finished, write the note and "
             + "run `lanes done`. Otherwise go on.";
 
+    /** The same for a chat in Orca, which asks with Claude's own question menu. */
+    static final String NUDGE_IN_ORCA = "This lane has stopped, but its phase is not marked as done and no question is "
+            + "open. If you need the user's decision, ask it with the AskUserQuestion tool. If the phase is finished, write "
+            + "the note and run `lanes done`. Otherwise go on.";
+
     /** Typed when the limit has reset, or a busy service is worth another try. */
     static final String CONTINUE = "Go on with the phase where you stopped.";
 
@@ -22,12 +27,21 @@ final class Brief {
 
     /** Whether the {@code lanes} program wrote this prompt, and not the user. */
     static boolean typed(String prompt) {
-        return prompt.startsWith(NUDGE) || prompt.startsWith(CONTINUE)
+        return prompt.startsWith(NUDGE) || prompt.startsWith(NUDGE_IN_ORCA) || prompt.startsWith(CONTINUE)
                 || prompt.matches("(?s)You are lane \\d+ of a plan\\. The `lanes` program started you.*");
     }
 
     /** @param again the phase was started before and did not end */
     static String of(Lane lane, Phase phase, boolean again) {
+        return of(lane, phase, again, false);
+    }
+
+    /** The same for a chat in Orca: its questions are Claude's own, which the user answers there. */
+    static String inOrca(Lane lane, Phase phase, boolean again) {
+        return of(lane, phase, again, true);
+    }
+
+    private static String of(Lane lane, Phase phase, boolean again, boolean inOrca) {
         int n = lane.number();
         StringBuilder brief = new StringBuilder();
         brief.append("You are lane ").append(n).append(" of a plan. The `lanes` program started you and will close "
@@ -53,7 +67,10 @@ final class Brief {
         brief.append("The user has allowed you to commit, branch, merge and push without asking. Ask before a force "
                 + "push, rewriting history, a release, deleting anything outside the project, anything that costs "
                 + "money, and anything that needs a secret.\n\n");
-        brief.append("To ask the user: run `lanes ask ").append(n).append(" \"<question>\" --option \"<answer>\" "
+        if (inOrca) {
+            brief.append("To ask the user: use the AskUserQuestion tool, your recommendation first. The answer may take "
+                    + "hours. Never decide such a question yourself, however long it takes.\n\n");
+        } else brief.append("To ask the user: run `lanes ask ").append(n).append(" \"<question>\" --option \"<answer>\" "
                 + "--option \"<answer>\"`, your recommendation first, then end your turn. The answer comes as your next "
                 + "message. Never decide such a question yourself, however long it takes.\n\n");
         brief.append("To finish: test what you changed, commit, and write `").append(lane.note())
@@ -78,6 +95,10 @@ final class Brief {
 
     /** A name for the session, in the terminal's title and Claude's own lists. */
     static String name(Lane lane, Phase phase) {
-        return "lane " + lane.number() + ", " + Path.of(lane.dir()).getFileName() + " phase " + phase.id();
+        return name(lane, phase.id());
+    }
+
+    static String name(Lane lane, String phase) {
+        return "lane " + lane.number() + ", " + Path.of(lane.dir()).getFileName() + " phase " + phase;
     }
 }

@@ -223,7 +223,8 @@ final class Lanes {
                 throw new Refused(lane.label() + "'s conversation is open in a terminal: end it there with /exit first");
             }
             files.askStop(n, false);
-            files.clear(n, Signal.STARTED);   // or a message would be typed where no Claude reads yet
+            // Or a message would be typed where no Claude reads yet. A chat in Orca went on without its loop.
+            if (files.chat(n).isEmpty()) files.clear(n, Signal.STARTED);
             files.save(n, new Run(LaneState.WORKING, "", "", System.currentTimeMillis(), 0, "starting"));
             LaneTmux.start(n, lane.dir(), List.of(self(), "run", String.valueOf(n)));
             return n;
@@ -278,8 +279,8 @@ final class Lanes {
             throw new Refused(lane.label() + " " + state.displayName() + ": no Claude runs there to read it");
         }
         if (files.at(n, Signal.STARTED) == 0) {
-            throw new Refused("Claude has not started there yet. If it stays so, its terminal waits for you: `lanes open "
-                    + n + "`");
+            throw new Refused("Claude has not started there yet. If it stays so, its terminal waits for you: "
+                    + whereToOpen(n));
         }
         noDialog(n);
         type(n, text);
@@ -290,13 +291,23 @@ final class Lanes {
         // ASKING first: it goes only once its request is there.
         long opened = Math.max(files.at(n, Signal.ASKING), files.at(n, Signal.NOTICE));
         if (!files.requests(n).isEmpty() || opened > Math.max(files.at(n, Signal.PROMPT), files.at(n, Signal.STOP))) {
-            throw new Refused("a dialog is open there, which your words would go to: answer it first, or `lanes open "
-                    + n + "`");
+            throw new Refused("a dialog is open there, which your words would go to: answer it first, or "
+                    + whereToOpen(n));
         }
+    }
+
+    /** What shows the user the session itself. */
+    String whereToOpen(int n) throws IOException {
+        return files.chat(n).isPresent() ? "open its chat in Orca" : "`lanes open " + n + "`";
     }
 
     /** A dialog that opens while the text is pasted would take the Enter for its yes. */
     private void type(int n, String text) throws IOException {
+        Optional<OrcaChat> chat = files.chat(n);
+        if (chat.isPresent()) {
+            new Orca(chat.get().command()).send(chat.get().id(), text);
+            return;
+        }
         if (!LaneTmux.type(n, text, () -> noDialog(n))) {
             throw new Refused("tmux did not take the text; `lanes open " + n + "`");
         }
@@ -308,14 +319,24 @@ final class Lanes {
     }
 
     void kill(Lane lane) throws IOException {
-        if (!LaneTmux.kill(lane.number())) throw new Refused("tmux could not stop it");
+        // A chat may go on without its lane's loop.
+        if (LaneTmux.alive(lane.number()) && !LaneTmux.kill(lane.number())) throw new Refused("tmux could not stop it");
+        endChat(lane);
         files.save(lane.number(), files.run(lane.number()).as(LaneState.INTERRUPTED, 0, "you stopped it"));
         files.log(lane.number(), "killed by the user");
     }
 
     void remove(Lane lane) throws IOException {
         if (LaneTmux.alive(lane.number())) throw new Refused(lane.label() + " runs: stop it first");
+        endChat(lane);   // it may go on without its lane's loop
         files.remove(lane.number());
+    }
+
+    private void endChat(Lane lane) throws IOException {
+        Optional<OrcaChat> chat = files.chat(lane.number());
+        if (chat.isEmpty()) return;
+        if (chat.get().conversation().isEmpty()) files.clearChat(lane.number());   // or one that comes late would be its
+        else past.end(chat.get().conversation());
     }
 
     /** What git says of the lane's folder. The lanes work there meanwhile, so git takes no lock. */

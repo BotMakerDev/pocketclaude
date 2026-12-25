@@ -127,6 +127,13 @@ one service. It is a **user** unit and the package enables nothing: this program
 - **`packaging/lanes-claude` stands in for `claude` in another program** (2026-12-25; Orca's *Command* for its Claude agent):
   `lanes account <conversation>` chooses (`Accounts.forChat`), the script ends as `cswap run`. It never waits for room, since
   somebody waits for the chat. What it chose is in `chats.json`, and counts as use for ten minutes (`Busy`), for lanes too.
+- **A plan's phase can be a chat in Orca** (2026-12-25, `Settings.orca`, `Orca`, `OrcaPhase`; free sessions stay in tmux).
+  The loop still runs in tmux and only the session moves. Orca gives its own `--settings`, so the hooks go in as a plugin
+  (`SessionSettings.writePlugin`), which `lanes account` hands to `lanes-claude` with the rest of the command, one word a line.
+  Orca cannot tell a Claude it starts whose it is: the lane notes `orca.json` before the launch, and the first new
+  conversation in its folder within two minutes takes it, under the lock. So only one lane waits in a folder at a time, and a
+  chat the user opens there in those seconds would be taken for the lane's. The chain down to Claude stays `exec`: its process
+  is found by Claude's own note. An Orca that does not answer is never read as a closed chat.
 - **No API key and no account address in a lane**: `Runner.isNotTheSessions` drops the key, and an account is its slot.
   `tools/lanes-test.sh` runs the whole with a real tmux and a fake `cswap`; run it after any change there.
 

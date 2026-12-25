@@ -72,6 +72,14 @@ final class Runner {
                 }
                 Phase phase = Phase.read(Path.of(lane.plan())).stream().filter(p -> p.id().equals(next.get()))
                         .findFirst().orElseThrow(() -> new IOException("the plan has no phase " + next.get()));
+                if (files.chat(number).isPresent() && Files.exists(begun(phase.id()))) {
+                    OrcaPhase chat = new OrcaPhase(this, files, lane, phase);
+                    Optional<Run> run = chat.rejoin(Files.getLastModifiedTime(begun(phase.id())).toMillis());
+                    if (run.isPresent()) {
+                        if (!ended(lane, phase, chat.follow(run.get()))) return;
+                        continue;
+                    }
+                }
                 if (waitsForAnother(lane, phase) || !takeAccount(lane, phase.id())) continue;
                 if (!phase(lane, phase)) return;
             }
@@ -173,12 +181,24 @@ final class Runner {
         Run run = files.run(number);
         files.log(number, "phase " + phase.id() + " starts on account " + run.account());
 
+        Optional<Orca> orca = Orca.of(files.settings());
+        if (orca.isPresent()) {
+            OrcaPhase chat = new OrcaPhase(this, files, lane, phase);
+            chat.start(orca.get(), run, again);
+            return ended(lane, phase, chat.follow(run));
+        }
         // Without --require-session a session on the default login would lose it to the next `cswap switch`.
         claude(lane, run, !files.settings().useActiveLogin(), List.of("--permission-mode", "auto", "--session-id",
                 UUID.randomUUID().toString(), "--name", Brief.name(lane, phase), Brief.of(lane, phase, again)));
-        if (files.done(number).isEmpty()) {
+        return ended(lane, phase, files.done(number).isPresent());
+    }
+
+    /** Notes how the phase's session ended. @return {@code done} */
+    private boolean ended(Lane lane, Phase phase, boolean done) throws IOException {
+        if (!done) {
             files.save(number, files.run(number).as(LaneState.INTERRUPTED, 0,
-                    "the session ended before its phase was done"));
+                    files.chat(number).isPresent()
+                    ? "its chat was closed before its phase was done" : "the session ended before its phase was done"));
             files.log(number, "phase " + phase.id() + " interrupted");
             return false;
         }
@@ -196,8 +216,41 @@ final class Runner {
                 - Files.getLastModifiedTime(begun(phase)).toMillis()) / 60_000;
         files.save(files.lane(number).orElse(lane).withDone(phase));
         Files.delete(begun(phase));
+        Optional<OrcaChat> chat = files.chat(number);
+        if (chat.isPresent()) {
+            endClaude(chat.get().conversation());
+            files.clearChat(number);
+        }
         files.log(number, "phase " + phase + " done in " + minutes + " min, " + files.compactions(number)
                 + " compactions: " + files.done(number).map(Done::summary).orElse(""));
+    }
+
+    /** Ends the Claude of a chat; the chat stays in Orca, and a message there starts another. */
+    void endClaude(String conversation) throws IOException {
+        if (!conversation.isEmpty()) new Past(Path.of(System.getProperty("user.home"))).end(conversation);
+    }
+
+    /** Whether a Claude has the conversation open. */
+    boolean runs(String conversation) throws IOException {
+        return new Past(Path.of(System.getProperty("user.home"))).open().contains(conversation);
+    }
+
+    /** Moves the run to another account that has room, when there is one. */
+    Optional<Run> otherAccount(Lane lane, Run run) throws IOException {
+        List<Accounts.Account> others;
+        try {
+            others = Accounts.list().stream().filter(a -> !a.slot().equals(run.account())).toList();
+        } catch (IOException e) {
+            files.log(number, e.getMessage());   // asked again later
+            return Optional.empty();
+        }
+        return files.locked(() -> {
+            if (!(Accounts.choose(others, lane.accounts(), Busy.bySlot(files, number, "", System.currentTimeMillis()),
+                    files.settings(), Instant.now()) instanceof Taken taken)) return Optional.empty();
+            Run moved = new Run(LaneState.WORKING, run.phase(), taken.account().slot(), run.since(), 0, "");
+            files.save(number, moved);
+            return Optional.of(moved);
+        });
     }
 
     /**
@@ -276,7 +329,8 @@ final class Runner {
                 limitOf = failure;
                 limitEnds = limitEnds(run.account());
             }
-            Signals signals = signals(run, failure, kind, limitEnds, nudged, continued);
+            Signals signals = signals(run, failure, kind, limitEnds, nudged, continued,
+                    files.at(number, Signal.IDLE), LaneTmux.watched(number));
             // It became part of a prompt somebody was writing: a new turn, and then another try.
             if (exiting > 0 && signals.prompt() > exiting) exiting = 0;
             Step step = lane.free() ? Watch.free(signals, files.stopAsked(number), now) : Watch.step(signals, now);
@@ -307,8 +361,13 @@ final class Runner {
         return exiting > 0 ? 0 : claude.exitValue();
     }
 
-    private Signals signals(Run run, long failure, String kind, long limitEnds, long nudged, long continued)
-            throws IOException {
+    /**
+     * What the session's hooks have left.
+     *
+     * @param idle when something but its own hook said that the turn is over; 0 for never
+     */
+    Signals signals(Run run, long failure, String kind, long limitEnds, long nudged, long continued, long idle,
+                    boolean watched) throws IOException {
         JsonNode stop = files.input(number, Signal.STOP);
         JsonNode prompt = files.input(number, Signal.PROMPT);
         long prompted = files.at(number, Signal.PROMPT);
@@ -316,13 +375,12 @@ final class Runner {
         Optional<Question> question = files.question(number);
         List<Request> requests = files.requests(number);
         return new Signals(run.since(), files.at(number, Signal.STARTED), prompted, byUser(prompt) ? prompted : 0,
-                Watch.stopped(prompted, files.at(number, Signal.STOP), failure, files.at(number, Signal.IDLE)),
+                Watch.stopped(prompted, files.at(number, Signal.STOP), failure, idle),
                 !stop.path("background_tasks").isEmpty() || !stop.path("session_crons").isEmpty(),
                 failure, kind, requests.isEmpty() ? files.at(number, Signal.NOTICE) : 0,
                 notice.path("message").asText(""), requests.stream().filter(r -> !r.reviewing()).findFirst(),
                 question.map(Question::asked).orElse(0L), question.map(Question::text).orElse(""),
-                files.done(number).map(Done::at).orElse(0L), limitEnds, nudged, continued,
-                LaneTmux.watched(number));
+                files.done(number).map(Done::at).orElse(0L), limitEnds, nudged, continued, watched);
     }
 
     /** Older versions do not say who sent a prompt; their own ones begin with a tag. */
@@ -331,7 +389,7 @@ final class Runner {
         return source.isEmpty() ? !prompt.path("prompt").asText("<").startsWith("<") : source.equals("user");
     }
 
-    private long limitEnds(String slot) {
+    long limitEnds(String slot) {
         Instant now = Instant.now();
         Instant ends = now.plus(Accounts.ASK_AGAIN);
         try {
@@ -349,7 +407,7 @@ final class Runner {
         return ends.plusSeconds(30).toEpochMilli();
     }
 
-    private void show(Run run, Step step) throws IOException {
+    void show(Run run, Step step) throws IOException {
         Run before = files.run(number);
         Run now = new Run(step.state(), run.phase(), run.account(), run.since(), step.until(), step.detail());
         if (now.equals(before)) return;
