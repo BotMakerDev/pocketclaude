@@ -103,7 +103,7 @@ one service. It is a **user** unit and the package enables nothing: this program
 - **A WebSocket's token is checked in `wsBeforeUpgrade`** (2026-12-24, `SocketTokenTest`): the handshake is answered 401.
   The test's server is on the loopback and its terminal windows are never numbers, so it reaches no tmux.
 - **`lanes` is a second program in the same jar** (2026-12-25, package `lanes`, `RemoteServer.main`'s first word): it
-  opens no port and shares no state with the server. Each lane is a tmux session on a tmux server of its own
+  shares no state with the server, and only `lanes serve` opens a port. Each lane is a tmux session on a tmux server of its own
   (`-L lanes`), running `lanes run N`; there is no daemon. State is JSON files under `~/.local/state/botmaker/lanes`, one
   writer each, and any screen of the lanes reads those. A lane with no plan is a free session.
 - **The loop decides nothing about the work**: it answers no question, never starts a half-done phase again by itself, and
@@ -114,6 +114,12 @@ one service. It is a **user** unit and the package enables nothing: this program
   guard's note (`Flagged`) sends a command to `Reviewer`, and only one plain git command on the session's own folder, which
   is all its facts cover; one with no note, or a `final` one, goes to the user. Whatever is not a clear verdict is a no.
   `lanes answer` replies only to what `lanes` last showed, and never from inside a Claude session.
+- **The page (`Page`) holds no state and decides nothing** (2026-12-25): what it and the command both do is in `Lanes`. The
+  chat is read from Claude Code's own session log (`Chat`), never from the terminal's screen. An answer from the page names
+  the request it is for (`asked`). Same bind rule as the server, with a token of its own, sent in a header and put after
+  the `#` of the address, which no browser sends. `page.js` sets text, never HTML, and the policy allows no inline script or style.
+  `lanes serve` refuses to start inside a Claude session, since its key answers requests. That stops slips, not evasion: a
+  session runs as the user and could read the key's file.
 - **No API key and no account address in a lane**: `Runner.isNotTheSessions` drops the key, and an account is its slot.
   `tools/lanes-test.sh` runs the whole with a real tmux and a fake `cswap`; run it after any change there.
 

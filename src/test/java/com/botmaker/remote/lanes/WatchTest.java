@@ -48,7 +48,7 @@ class WatchTest {
         }
 
         void freeIs(boolean stopAsked, LaneState state, Action action) {
-            Step step = Watch.free(signals(), stopAsked);
+            Step step = Watch.free(signals(), stopAsked, 100);
             assertEquals(state, step.state());
             assertEquals(action, step.action());
         }
@@ -61,6 +61,7 @@ class WatchTest {
         seen.started = 0;
         seen.is(30, LaneState.WORKING, Action.NONE);
         seen.is(2 + Watch.START.toMillis(), LaneState.LOOK, Action.NONE);
+        assertEquals(LaneState.LOOK, Watch.free(seen.signals(), false, 2 + Watch.START.toMillis()).state());
     }
 
     @Test

@@ -76,6 +76,11 @@ public final class LaneFiles {
         return root.resolve(String.valueOf(lane));
     }
 
+    /** The page's own token, beside the settings. */
+    Path tokenFile() {
+        return settings.resolveSibling("lanes-token");
+    }
+
     Settings settings() throws IOException {
         return read(settings, Settings.class).orElse(Settings.DEFAULTS);
     }

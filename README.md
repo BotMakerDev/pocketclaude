@@ -172,6 +172,11 @@ lanes answer 2 yes                 # allow the command it waits with; `no "why"`
 lanes stop 2                       # smoothly: a lane after its phase, a session after its turn
 ```
 
+**`lanes serve` is all of it as a page**, for a phone or a browser: every session as a chat, what waits for you on top, and
+*New* to start a session or a plan in any folder of your home. Open the address it prints, or scan its code. It is served
+on this computer's Tailscale address and nowhere else, port 7789; `--bind` and `--port` change that. The address holds the
+key (`~/.config/botmaker/lanes-token`): whoever has it can start and lead your sessions. Ctrl-c ends the page only.
+
 A plan is Markdown whose phases are headings: `## Phase 2 — title (ask) (after 1)`. `(ask)` makes the session ask you
 before it decides, and `(after 1)` makes it wait for phase 1, in whatever lane that is.
 
@@ -189,6 +194,8 @@ before it decides, and `(after 1)` makes it wait for phase 1, in whatever lane t
 - **How a phase ends.** The session must write a handoff note (`.handoff/lane-2.md`), and pass `--check "command"` if the
   lane has one. A phase that ends without that shows as interrupted, and is never started again by itself.
 - **Closing.** Closing the terminal ends nothing. A reboot does: `lanes start` goes on, a session with its conversation.
+- **From a checkout.** `mvn package && tools/lanes-dev.sh serve` runs the build with nothing installed. It runs a copy, so a
+  session may rebuild this program while it runs.
 
 ## Releasing
 

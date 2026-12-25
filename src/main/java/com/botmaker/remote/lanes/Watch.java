@@ -48,10 +48,7 @@ final class Watch {
     }
 
     static Step step(Signals s, long now) {
-        if (s.started() == 0) {
-            return now - s.phaseStarted() < START.toMillis() ? Step.of(LaneState.WORKING, "starting")
-                    : Step.of(LaneState.LOOK, "Claude has not started. A folder new to it asks for your trust first");
-        }
+        if (s.started() == 0) return starting(s, now);
         long turn = Math.max(s.prompt(), s.started());
         // Before the question: an answer typed now would go to the dialog's own menu.
         if (s.request().isPresent()) return asks(s.request().get());
@@ -78,8 +75,8 @@ final class Watch {
      * A free session's step. The user leads it, so nothing is typed into it but {@code /exit}, once they asked for its
      * end and its turn is over.
      */
-    static Step free(Signals s, boolean stopAsked) {
-        if (s.started() == 0) return Step.of(LaneState.WORKING, "starting");
+    static Step free(Signals s, boolean stopAsked, long now) {
+        if (s.started() == 0) return starting(s, now);
         if (s.request().isPresent()) return asks(s.request().get());
         long over = Math.max(s.stop(), s.failure());
         boolean turn = s.prompt() > Math.max(over, s.started());
@@ -97,6 +94,11 @@ final class Watch {
                     : Step.of(LaneState.YOUR_TURN, "Claude stopped on an error: " + s.failureKind());
         }
         return Step.of(LaneState.YOUR_TURN, busy ? "something still runs in the background" : "");
+    }
+
+    private static Step starting(Signals s, long now) {
+        return now - s.phaseStarted() < START.toMillis() ? Step.of(LaneState.WORKING, "starting")
+                : Step.of(LaneState.LOOK, "Claude has not started. A folder new to it asks for your trust first");
     }
 
     private static Step asks(Request request) {

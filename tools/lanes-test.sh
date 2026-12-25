@@ -2,8 +2,9 @@
 # SPDX-FileCopyrightText: 2026 LiQiyeDev
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #
-# lanes-test.sh [jar] — the `lanes` command from start to end: the real jar and a real tmux, with a fake `cswap` that
-# plays Claude. It fires the hooks it is given, and does what its brief says.
+# lanes-test.sh [jar] [lane|session|page] — the `lanes` command from start to end: the real jar and a real tmux, with a
+# fake `cswap` that plays Claude. It fires the hooks it is given, and does what its brief says. With no part named, all
+# three run side by side.
 #
 # Everything is under a folder of its own: the state, the settings, and the tmux server (its own TMUX_TMPDIR), so it
 # never reaches the lanes or the accounts of whoever runs it. Needs jq and tmux.
@@ -13,6 +14,16 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 jar="${1:-$(ls -1t "$here"/../target/pocketclaude-*-all.jar | head -1)}"
 command -v jq >/dev/null && command -v tmux >/dev/null || { echo "lanes-test: jq and tmux are needed" >&2; exit 1; }
 unset TMUX TMUX_PANE LANES_COMMAND CLAUDECODE   # the last: an assistant may run this, and only a user may answer
+part="${2:-}"
+if [ -z "$part" ]; then
+  status=0
+  runs=()
+  for part in lane session page; do
+    bash "$0" "$jar" "$part" > >(sed "s/^/$part: /") 2>&1 & runs+=($!)
+  done
+  for run in "${runs[@]}"; do wait "$run" || status=1; done
+  exit "$status"
+fi
 
 work="$(mktemp -d)"
 mkdir -p "$work/bin" "$work/sockets" "$work/project" "$work/state" "$work/config"
@@ -56,7 +67,9 @@ flag() {   # flag <command> <only the user>: the guard's note, then Claude's req
 }
 call() { jq -nc --arg c "$1" --arg d "$PWD" '{tool_name: "Bash", tool_input: {command: $c}, cwd: $d}'; }
 turn() {
-  fire UserPromptSubmit "$(jq -n --arg p "$1" '{session_id: "talk-1", source: "user", prompt: $p}')"
+  jq -nc --arg p "$1" '{type: "user", message: {content: $p}}' >> "$FAKE/talk.jsonl"
+  fire UserPromptSubmit "$(jq -n --arg p "$1" --arg t "$FAKE/talk.jsonl" \
+    '{session_id: "talk-1", source: "user", prompt: $p, transcript_path: $t}')"
   sleep 1
   case "$1" in
     *"only this one: 1 "*) mkdir -p .handoff; echo note > .handoff/lane-1.md; lanes done 1 "first works" ;;
@@ -69,6 +82,7 @@ turn() {
             [{"question": "Colour?", "options": [{"label": "Red"}, {"label": "Blue"}]}]}}' > "$FAKE/decided" ;;
     red|blue) echo "$1" > "$FAKE/answer"; echo note > .handoff/lane-1.md; lanes done 1 "second works" ;;
   esac
+  jq -nc --arg p "You said $1" '{type: "assistant", message: {content: [{type: "text", text: $p}]}}' >> "$FAKE/talk.jsonl"
   sleep 0.1
   fire Stop '{"background_tasks": [], "session_crons": []}'
 }
@@ -103,6 +117,15 @@ refuses() {   # refuses <text> <command...>
   case "$said" in *"$want"*) echo "ok   refused: $want" ;; *) fail "expected '$want', got '$said'" ;; esac
 }
 
+decided() {   # decided <jq filter> <value>: what Claude was told
+  for _ in $(seq 20); do [ -s "$work/decided" ] && break; sleep 0.5; done
+  got="$(jq -r ".hookSpecificOutput.decision$1" "$work/decided")"
+  [ "$got" = "$2" ] || fail "expected '$2', Claude was told '$got'"
+  echo "ok   Claude was told: $2"
+  rm "$work/decided"
+}
+
+lane_part() {
 # A lane: two phases, a question between them.
 refuses "give them in that order" lanes add "$work/plan.md" --phases 2,1
 lanes add "$work/plan.md" --phases 1-2 >/dev/null
@@ -117,7 +140,13 @@ shows "Lane 1 (project): finished"
 [ "$(cat "$work/answer")" = blue ] || fail "the answer was '$(cat "$work/answer")'"
 [ "$(grep -c '^run 3 --require-session' "$work/runs")" = 2 ] || fail "not one session a phase, on the freest account"
 [ ! -e "$work/leaks" ] || fail "an API key reached Claude"
+lanes remove 1 >/dev/null
+shows "Nothing runs."
+}
 
+session_part() {
+mkdir .handoff
+touch .handoff/lane-1.md   # a removed lane's note keeps its number taken
 # A free session: talked to, stopped smoothly, gone on with.
 lanes new --background --account 1 "- hello" >/dev/null
 shows "Session 2 (project): your turn, account 1"
@@ -129,13 +158,6 @@ grep -q -- '--resume talk-1' "$work/runs" || fail "the conversation was not gone
 
 # What needs a yes: the reviewer first where it may, then the user, from anywhere.
 says() { tmux -L lanes send-keys -t =lane-2: "$1" Enter; }
-decided() {   # decided <jq filter> <value>: what Claude was told
-  for _ in $(seq 20); do [ -s "$work/decided" ] && break; sleep 0.5; done
-  got="$(jq -r ".hookSpecificOutput.decision$1" "$work/decided")"
-  [ "$got" = "$2" ] || fail "expected '$2', Claude was told '$got'"
-  echo "ok   Claude was told: $2"
-  rm "$work/decided"
-}
 says drop
 decided .behavior allow
 says clean
@@ -172,6 +194,48 @@ shows "Session 2 (project): your turn"
 echo y | lanes kill 2 >/dev/null
 shows "Session 2 interrupted: you stopped it"
 lanes remove 2 >/dev/null
-lanes remove 1 >/dev/null
 shows "Nothing runs."
+}
+
+page_part() {
+# A session started from the page, talked to, answered, and ended.
+refuses "the page is the user's" env CLAUDECODE=1 lanes serve --bind 127.0.0.1
+port=$((20000 + RANDOM % 20000))
+BOTMAKER_JAVA_OPTS="-Duser.home=$work" lanes serve --bind 127.0.0.1 --port "$port" > "$work/served" 2>&1 &
+page=$!
+trap 'kill "$page" 2>/dev/null || true; tmux -L lanes kill-server 2>/dev/null || true; rm -rf "$work"' EXIT
+for _ in $(seq 40); do grep -q "Ctrl-c ends" "$work/served" && break; sleep 0.25; done
+key="$(grep -oE '#[A-Za-z0-9_-]{40,}$' "$work/served" | tr -d '#')"
+[ -n "$key" ] || fail "no address: $(cat "$work/served")"
+api() {   # api <path> [body]
+  curl -s --max-time 30 -H "X-Botmaker-Token: $key" ${2:+--data-binary "$2"} "http://127.0.0.1:$port/api/$1"
+}
+waits() {   # waits <path> <jq filter>: until it is true
+  for _ in $(seq 40); do
+    if api "$1" | jq -e "$2" >/dev/null 2>&1; then echo "ok   page: $2"; return; fi
+    sleep 0.5
+  done
+  fail "the page never had $2: $(api "$1")"
+}
+number="$(api sessions "$(jq -nc --arg d "$work/project" '{dir: $d, account: "", message: "from the phone"}')" | jq .number)"
+[ "$number" = 1 ] || fail "no session was started from the page: $number"
+waits work '.[0] | .state == "YOUR_TURN" and .account == "3"'
+waits lanes/1/chat '.part.lines | map(.who + " " + .text) | .[-2:] == ["USER from the phone", "CLAUDE You said from the phone"]'
+next="$(api lanes/1/chat | jq .part.next)"
+api lanes/1/say '{"text": "clean"}' >/dev/null
+waits "lanes/1/chat?since=$next" '.part.lines[0].text == "clean"'
+waits work '.[0].requests[0] | .reviewing == false and (.text | contains("git clean -fd"))'
+api lanes/1/say '{"text": "into the dialog"}' | jq -e .error >/dev/null || fail "a message went to an open dialog"
+api lanes/1/answer '{"asked": 1, "words": ["yes"]}' | grep -q "not seen" || fail "an old answer was taken"
+api lanes/1/answer "{\"asked\": $(api work | jq '.[0].requests[0].asked'), \"words\": [\"no\", \"\"]}" >/dev/null
+decided .behavior deny
+waits work '.[0] | .state == "YOUR_TURN" and .requests == []'
+[ "$(api lanes/1/changes | jq .git)" = true ] || fail "no changes were shown"
+api lanes/1/stop '{}' >/dev/null
+waits work '.[0].over'
+api lanes/1/remove '{}' >/dev/null
+waits work '. == []'
+}
+
+"${part}_part"
 echo "lanes-test: ok"

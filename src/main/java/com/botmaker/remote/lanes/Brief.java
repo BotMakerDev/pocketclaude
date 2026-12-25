@@ -20,6 +20,12 @@ final class Brief {
     private Brief() {
     }
 
+    /** Whether the {@code lanes} program wrote this prompt, and not the user. */
+    static boolean typed(String prompt) {
+        return prompt.startsWith(NUDGE) || prompt.startsWith(CONTINUE)
+                || prompt.matches("(?s)You are lane \\d+ of a plan\\. The `lanes` program started you.*");
+    }
+
     /** @param again the phase was started before and did not end */
     static String of(Lane lane, Phase phase, boolean again) {
         int n = lane.number();

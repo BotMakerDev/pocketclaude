@@ -4,6 +4,7 @@
 package com.botmaker.remote.lanes;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.javalin.util.JavalinBindException;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -21,8 +22,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import com.botmaker.remote.Dirs;
+import com.botmaker.remote.Ports;
 import com.botmaker.remote.Proc;
-import com.botmaker.remote.lanes.LaneFiles.Signal;
+import com.botmaker.remote.Qr;
+import com.botmaker.remote.Tailnet;
+import com.botmaker.remote.Token;
 
 /** The {@code lanes} command: every way to start, see, answer and close what runs. */
 public final class LanesMain {
@@ -42,20 +47,13 @@ public final class LanesMain {
             lanes log <n>               what it did so far
             lanes remove <n>            forget one that is not running
             lanes accounts              each account's use
+            lanes serve                 all of it as a page, for a phone or a browser, on this computer's Tailscale address
+                  --port N  --bind IP
 
             For a lane's own session:
             lanes ask <n> "question" --option "answer" --option "answer"
             lanes done <n> "what works now"
             """;
-
-    /** Something the user can put right; its message says how. */
-    private static final class Refused extends IOException {
-        private static final long serialVersionUID = 1L;
-
-        Refused(String message) {
-            super(message);
-        }
-    }
 
     /** The words of a command line, and its {@code --name value} options. */
     record Arguments(List<String> words, Map<String, List<String>> options) {
@@ -90,10 +88,14 @@ public final class LanesMain {
         }
     }
 
+    private static final int PORT = 7789;
+
     private final LaneFiles files;
+    private final Lanes lanes;
 
     private LanesMain(LaneFiles files) {
         this.files = files;
+        this.lanes = new Lanes(files);
     }
 
     /** @return the exit status */
@@ -118,6 +120,7 @@ public final class LanesMain {
         switch (args.getFirst()) {
             case "new" -> given.allow("dir", "account", "background");
             case "add" -> given.allow("phases", "dir", "modules", "accounts", "check");
+            case "serve" -> given.allow("bind", "port");
             case "ask" -> given.allow("option");
             default -> given.allow();
         }
@@ -132,6 +135,7 @@ public final class LanesMain {
             case "log" -> log(given);
             case "remove" -> remove(given);
             case "accounts" -> accounts();
+            case "serve" -> serve(given);
             case "ask" -> ask(given);
             case "done" -> done(given);
             case "permission" -> permission(given);
@@ -156,7 +160,7 @@ public final class LanesMain {
         StringBuilder needs = new StringBuilder();
         StringBuilder all = new StringBuilder();
         for (Lane lane : lanes) {
-            Run run = seen(lane);
+            Run run = this.lanes.seen(lane);
             all.append(row(lane, run)).append('\n');
             if (run.state().needsUser()) needs.append(need(lane, run));
         }
@@ -165,19 +169,12 @@ public final class LanesMain {
         return 0;
     }
 
-    /** The lane's state, unless its terminal is gone: a killed tmux or a reboot leaves the last one written. */
-    private Run seen(Lane lane) throws IOException {
-        Run run = files.run(lane.number());
-        return run.state().over() || LaneTmux.alive(lane.number()) ? run
-                : run.as(LaneState.INTERRUPTED, 0, "its terminal is gone");
-    }
-
     private String need(Lane lane, Run run) throws IOException {
         int n = lane.number();
         StringBuilder text = new StringBuilder("  " + lane.label() + " " + run.state().displayName());
         if (!run.detail().isEmpty()) text.append(": ").append(run.detail());
         text.append('\n');
-        List<Request> requests = open(n);
+        List<Request> requests = lanes.open(n);
         files.shown(n, requests.isEmpty() ? files.question(n).map(Question::asked).orElse(0L)
                 : requests.getFirst().asked());
         if (!requests.isEmpty()) {
@@ -196,11 +193,6 @@ public final class LanesMain {
             text.append("      lanes ").append(run.state().over() ? "start " : "open ").append(n).append('\n');
         }
         return text.toString();
-    }
-
-    /** The requests the user can answer; one the reviewer looks at is not theirs yet. */
-    private List<Request> open(int lane) throws IOException {
-        return files.requests(lane).stream().filter(r -> !r.reviewing()).toList();
     }
 
     /** All of a request: nobody should allow what they were shown a part of. */
@@ -239,12 +231,8 @@ public final class LanesMain {
     }
 
     private static String title(Lane lane, String phase) {
-        try {
-            return Phase.read(Path.of(lane.plan())).stream().filter(p -> p.id().equals(phase))
-                    .map(p -> " \"" + p.title() + "\"").findFirst().orElse("");
-        } catch (IOException e) {
-            return "";   // a plan that moved: the number still says which
-        }
+        String title = Lanes.title(lane, phase);
+        return title.isEmpty() ? "" : " \"" + title + "\"";
     }
 
     private static String clock(Instant at) {
@@ -254,18 +242,10 @@ public final class LanesMain {
 
     private int open(Arguments given) throws Refused, IOException, InterruptedException {
         Path dir = folder(given);
-        Lane session = files.locked(() -> {
-            Lane made = new Lane(nextNumber(dir.toString()), "", dir.toString(), List.of(), List.of(), List.of(),
-                    accountOf(given), "");
-            files.save(made);
-            return made;
-        });
-        int n = session.number();
-        Files.writeString(files.dir(n).resolve("message"), String.join(" ", given.words()));
-        launch(session);
+        Lane session = lanes.talk(dir, accountOf(given), String.join(" ", given.words()));
         System.out.println(session.label() + " starts in " + dir);
         if (given.options().containsKey("background") || System.console() == null) return 0;
-        return LaneTmux.open(n);
+        return LaneTmux.open(session.number());
     }
 
     private static List<String> accountOf(Arguments given) {
@@ -282,85 +262,33 @@ public final class LanesMain {
         return dir.toRealPath();
     }
 
-    /** One whose handoff note is not there yet: a lane that was removed leaves its own, about other work. */
-    private int nextNumber(String dir) throws IOException {
-        int number = files.lanes().stream().mapToInt(Lane::number).max().orElse(0) + 1;
-        while (Files.exists(Lane.note(dir, number))) number++;
-        return number;
-    }
-
     private int add(Arguments given) throws Refused, IOException {
         if (given.words().size() != 1) throw new IllegalArgumentException("add takes one plan");
         Path plan = Path.of(given.words().getFirst());
         if (!Files.isRegularFile(plan)) throw new Refused("no plan " + plan);
-        String planFile = plan.toRealPath().toString();
-        List<Phase> all = Phase.read(plan);
-        Map<String, Phase> byId = new HashMap<>();
-        for (Phase phase : all) {
-            if (byId.put(phase.id(), phase) != null) throw new Refused("the plan has two phases " + phase.id());
+        List<String> phases = Phase.ids(given.option("phases", ""));
+        if (given.options().containsKey("phases") && phases.isEmpty()) {
+            throw new IllegalArgumentException("--phases takes numbers: 1,3-5");
         }
-        List<String> chosen = given.options().containsKey("phases") ? Phase.ids(given.option("phases", ""))
-                : all.stream().map(Phase::id).toList();
-        if (chosen.isEmpty()) throw new Refused("no phase: a plan's headings are `## Phase 1 — title`");
-        List<String> before = new ArrayList<>();
-        for (String id : chosen) {
-            Phase phase = byId.get(id);
-            if (phase == null) throw new Refused("the plan has no phase " + id);
-            if (before.contains(id)) throw new Refused("phase " + id + " is given twice");
-            for (String needed : phase.after()) {
-                if (chosen.contains(needed) && !before.contains(needed)) {
-                    throw new Refused("phase " + id + " comes after " + needed + ": give them in that order");
-                }
-            }
-            before.add(id);
-        }
-        String dir = folder(given).toString();
-        List<Lane> others = files.lanes().stream().filter(o -> o.plan().equals(planFile)).toList();
-        for (Lane other : others) {
-            for (String id : chosen) {
-                if (other.phases().contains(id)) throw new Refused("phase " + id + " is in " + other.label());
-            }
-        }
-        Lane lane = files.locked(() -> {
-            Lane made = new Lane(nextNumber(dir), planFile, dir, chosen, List.of(),
-                    Phase.split(given.option("modules", "")), Phase.split(given.option("accounts", "")),
-                    given.option("check", ""));
-            List<Lane> together = new ArrayList<>(others);
-            together.add(made);
-            if (!Lane.canEnd(together, all)) {
-                throw new Refused("with the plan's other lanes, these phases would wait for each other for ever");
-            }
-            files.save(made);
-            return made;
-        });
-        System.out.println(lane.label() + ": " + chosen.size() + " phases in " + dir);
-        for (String id : chosen) {
-            for (String needed : byId.get(id).after()) {
-                if (!chosen.contains(needed) && others.stream().noneMatch(o -> o.phases().contains(needed))) {
-                    System.out.println("Phase " + id + " comes after " + needed
-                            + ", which no lane has: it counts as done.");
-                }
-            }
-        }
-        if (lane.modules().isEmpty() && files.lanes().stream().anyMatch(
-                o -> o.number() != lane.number() && !o.free() && o.dir().equals(dir))) {
-            System.out.println("Another lane works in that folder: --modules keeps them apart.");
-        }
+        Lane lane = lanes.add(plan, folder(given), phases, Phase.split(given.option("modules", "")),
+                Phase.split(given.option("accounts", "")), given.option("check", ""));
+        System.out.println(lane.label() + ": " + lane.phases().size() + " phases in " + lane.dir());
+        lanes.notes(lane).forEach(System.out::println);
         System.out.println("lanes start " + lane.number());
         return 0;
     }
 
     private int start(Arguments given) throws Refused, IOException {
         if (!given.words().equals(List.of("all"))) {
-            launch(lane(given));
+            lanes.launch(lane(given));
             System.out.println("started; `lanes` shows it");
             return 0;
         }
         for (Lane lane : files.lanes()) {
-            LaneState state = seen(lane).state();
+            LaneState state = lanes.seen(lane).state();
             // One that was interrupted is started by its number: its half-done work deserves a look first.
             if (!lane.free() && (state == LaneState.READY || state == LaneState.STOPPED)) {
-                launch(lane);
+                lanes.launch(lane);
                 System.out.println(lane.label() + " started");
             } else if (state == LaneState.INTERRUPTED) {
                 System.out.println(lane.label() + " was interrupted: look at it, then `lanes start " + lane.number()
@@ -370,22 +298,34 @@ public final class LanesMain {
         return 0;
     }
 
-    private void launch(Lane lane) throws Refused, IOException {
-        int n = lane.number();
-        files.locked(() -> {
-            if (LaneTmux.alive(n)) throw new Refused(lane.label() + " runs already");
-            if (!lane.free() && lane.next().isEmpty()) throw new Refused(lane.label() + " has no phase left");
-            files.askStop(n, false);
-            files.save(n, new Run(LaneState.WORKING, "", "", System.currentTimeMillis(), 0, "starting"));
-            LaneTmux.start(n, lane.dir(), List.of(self(), "run", String.valueOf(n)));
-            return n;
-        });
-    }
-
-    /** The command that runs this program again. */
-    static String self() {
-        String self = System.getenv("LANES_COMMAND");
-        return self == null ? "lanes" : self;
+    /** Serves the page until it is ended; the lanes go on without it. */
+    private int serve(Arguments given) throws Refused, IOException, InterruptedException {
+        // The key it prints answers permission requests, as `lanes answer` does.
+        if (System.getenv("CLAUDECODE") != null) {
+            throw new Refused("the page is the user's: they start it in a terminal of their own");
+        }
+        String port = given.option("port", String.valueOf(PORT));
+        if (!port.matches("\\d{1,5}")) throw new IllegalArgumentException("--port takes a number");
+        String host = given.option("bind", "");
+        if (host.isEmpty()) {
+            host = Tailnet.address().orElseThrow(() -> new Refused("this computer has no Tailscale address. The page "
+                    + "starts and leads sessions, so it is served there and nowhere else; --bind gives another address"));
+        }
+        Path tokenFile = files.tokenFile();
+        Token token = Token.load(tokenFile);
+        Dirs dirs = new Dirs(Path.of(System.getProperty("user.home")), tokenFile.resolveSibling("lanes-recent-dirs"));
+        try {
+            new Page(lanes, token, dirs).start(host, Integer.parseInt(port));
+        } catch (JavalinBindException e) {
+            throw new Refused("could not serve on " + host + ":" + port + ", held by "
+                    + Ports.holder(Integer.parseInt(port)).orElse("another program") + "; --port gives another");
+        }
+        // After the #: a browser keeps that part to itself.
+        String url = "http://" + host + ":" + port + "/#" + token.value();
+        System.out.println("\n" + Qr.render(url) + "\nOpen this on the phone or the computer. Whoever has it can start "
+                + "and lead your sessions:\n" + url + "\nCtrl-c ends the page; the lanes go on.");
+        Thread.currentThread().join();
+        return 0;
     }
 
     /** Claude's hook, with its input on stdin: waits for the reply to one dialog and prints it. */
@@ -394,53 +334,21 @@ public final class LanesMain {
         return 0;
     }
 
-    /** Refuses an answer meant for something else: what the user read may be over, and another request in its place. */
-    private void mustBeShown(Lane lane, long asked) throws Refused, IOException {
-        if (files.shown(lane.number()) != asked) {
-            throw new Refused("something you have not seen waits there: look at `lanes` first");
-        }
-    }
-
     private int answer(Arguments given) throws Refused, IOException {
         if (System.getenv("CLAUDECODE") != null) {
             throw new Refused("an answer is the user's: they give it in a terminal of their own");
         }
         Lane lane = running(given);
         List<String> typed = given.words().subList(1, given.words().size());
-        String words = String.join(" ", typed);
-        if (words.isBlank()) throw new IllegalArgumentException("the answer is missing");
-        List<Request> requests = files.requests(lane.number());
-        Optional<Request> open = requests.stream().filter(r -> !r.reviewing()).findFirst();
-        if (open.isPresent()) {
-            Request request = open.get();
-            mustBeShown(lane, request.asked());
-            Request.Reply reply = request.reply(typed);
-            files.reply(lane.number(), request.process(), reply);
-            // Sent, not done: the terminal may have answered it just before.
-            System.out.println(request.menu() ? "sent: " + String.join("; ", reply.answers())
-                    : "sent: " + (reply.allow() ? "yes" : "no") + " to " + request.summary());
-            return 0;
-        }
-        Question question = files.question(lane.number())
-                .orElseThrow(() -> new Refused(lane.label() + " has no open question"));
-        if (!requests.isEmpty() || files.at(lane.number(), Signal.NOTICE)
-                > Math.max(files.at(lane.number(), Signal.PROMPT), files.at(lane.number(), Signal.STOP))) {
-            throw new Refused("a dialog of its own is open, which your answer would go to: `lanes open "
-                    + lane.number() + "`");
-        }
-        mustBeShown(lane, question.asked());
-        String text = question.answer(words);
-        if (!LaneTmux.type(lane.number(), text)) throw new Refused("tmux did not take the answer; `lanes open "
-                + lane.number() + "`");
-        System.out.println("answered: " + text);
+        System.out.println(lanes.answer(lane, typed, files.shown(lane.number())));
         return 0;
     }
 
     private int stop(Arguments given) throws Refused, IOException {
-        List<Lane> lanes = given.words().equals(List.of("all"))
+        List<Lane> asked = given.words().equals(List.of("all"))
                 ? files.lanes().stream().filter(l -> LaneTmux.alive(l.number())).toList() : List.of(running(given));
-        for (Lane lane : lanes) {
-            files.askStop(lane.number(), true);
+        for (Lane lane : asked) {
+            lanes.stop(lane);
             LaneState state = files.run(lane.number()).state();
             System.out.println(lane.label() + (lane.free() ? " stops after this turn" : " stops after this phase")
                     + (state.needsUser() ? "; it still " + state.displayName() + " first" : ""));
@@ -450,7 +358,7 @@ public final class LanesMain {
 
     private int kill(Arguments given) throws Refused, IOException {
         Lane lane = running(given);
-        Proc changed = Proc.run(Duration.ofSeconds(20), "git", "-C", lane.dir(), "status", "--short");
+        Proc changed = Lanes.git(lane, "status", "--short");
         System.out.println(changed.ok() && changed.out().isBlank() ? "Nothing is uncommitted in " + lane.dir()
                 : "Not committed in " + lane.dir() + " (these files stay as they are):\n" + changed.out().stripTrailing());
         System.out.print("Stop " + lane.label() + " now, in the middle of its work? [y/N] ");
@@ -460,9 +368,7 @@ public final class LanesMain {
             System.out.println("It goes on.");
             return 1;
         }
-        if (!LaneTmux.kill(lane.number())) throw new Refused("tmux could not stop it");
-        files.save(lane.number(), files.run(lane.number()).as(LaneState.INTERRUPTED, 0, "you stopped it"));
-        files.log(lane.number(), "killed by the user");
+        lanes.kill(lane);
         System.out.println("Stopped. `lanes start " + lane.number() + "` goes on with it.");
         return 0;
     }
@@ -474,9 +380,7 @@ public final class LanesMain {
     }
 
     private int remove(Arguments given) throws Refused, IOException {
-        Lane lane = lane(given);
-        if (LaneTmux.alive(lane.number())) throw new Refused(lane.label() + " runs: stop it first");
-        files.remove(lane.number());
+        lanes.remove(lane(given));
         System.out.println("removed; its files, commits and handoff note stay");
         return 0;
     }
@@ -534,12 +438,10 @@ public final class LanesMain {
     private Lane lane(Arguments given) throws Refused, IOException {
         String number = given.words().isEmpty() ? "" : given.words().getFirst();
         if (!number.matches("\\d{1,4}")) throw new IllegalArgumentException("which lane? Give its number");
-        return files.lane(Integer.parseInt(number)).orElseThrow(() -> new Refused("no lane " + number));
+        return lanes.lane(Integer.parseInt(number));
     }
 
     private Lane running(Arguments given) throws Refused, IOException {
-        Lane lane = lane(given);
-        if (!LaneTmux.alive(lane.number())) throw new Refused(lane.label() + " does not run");
-        return lane;
+        return lanes.running(lane(given).number());
     }
 }

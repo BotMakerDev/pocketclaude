@@ -39,7 +39,7 @@ final class SessionSettings {
         hook(hooks, "Notification", "idle_prompt", keep(files.path(lane, Signal.IDLE)));
         for (String event : List.of("PostToolUse", "PostToolUseFailure", "SubagentStop")) hook(hooks, event, "", ran(files, lane));
         hook(hooks, "PreCompact", "", "echo >> " + quoted(files.path(lane, Signal.COMPACTIONS)));
-        hook(hooks, "PermissionRequest", "", quoted(Path.of(LanesMain.self())) + " permission " + lane)
+        hook(hooks, "PermissionRequest", "", quoted(Path.of(Lanes.self())) + " permission " + lane)
                 .put("timeout", A_DAY);
         ObjectNode permissions = root.putObject("permissions");
         // The yes is the user's: no session gives it, to itself or to another.

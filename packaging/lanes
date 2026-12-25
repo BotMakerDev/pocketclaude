@@ -6,7 +6,9 @@
 set -eu
 here="$(dirname "$(readlink -f "$0")")"
 LANES_COMMAND="$here/lanes"
-BOTMAKER_JAVA_OPTS="${BOTMAKER_JAVA_OPTS:-} -Xmx96m -XX:+UseSerialGC -XX:TieredStopAtLevel=1"
+heap=96m
+[ "${1:-}" != serve ] || heap=384m   # the page is one, and reads whole diffs
+BOTMAKER_JAVA_OPTS="${BOTMAKER_JAVA_OPTS:-} -Xmx$heap -XX:+UseSerialGC -XX:TieredStopAtLevel=1"
 PATH="$here:$PATH"
 export LANES_COMMAND BOTMAKER_JAVA_OPTS PATH
 exec "$here/pocketclaude" lanes "$@"

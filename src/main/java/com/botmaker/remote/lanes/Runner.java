@@ -286,7 +286,7 @@ final class Runner {
             Signals signals = signals(run, failure, kind, limitEnds, nudged, continued);
             // It became part of a prompt somebody was writing: a new turn, and then another try.
             if (exiting > 0 && signals.prompt() > exiting) exiting = 0;
-            Step step = lane.free() ? Watch.free(signals, files.stopAsked(number)) : Watch.step(signals, now);
+            Step step = lane.free() ? Watch.free(signals, files.stopAsked(number), now) : Watch.step(signals, now);
             show(run, step);
             switch (step.action()) {
                 case NONE -> { }
