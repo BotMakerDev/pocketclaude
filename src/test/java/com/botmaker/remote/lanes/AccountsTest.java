@@ -58,7 +58,7 @@ class AccountsTest {
         Account active = new Account("2", true, true, new Usage(0, null), new Usage(0, null), null);
         assertEquals("1", taken(choose(List.of(active, account("1", 70, 10)), Map.of())));
         assertEquals("2", taken(Accounts.choose(List.of(active), List.of(), Map.of(),
-                new Settings(null, null, null, true, null), NOW)));
+                new Settings(null, null, null, true, null, null), NOW)));
     }
 
     @Test

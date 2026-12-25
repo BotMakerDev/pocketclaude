@@ -9,7 +9,7 @@ public enum LaneState {
     WORKING("working", false),
     YOUR_TURN("your turn", false),
     ASKING("asks you", true),
-    PERMISSION("waits for you in its terminal", true),
+    PERMISSION("waits for your yes", true),
     LOOK("needs a look", true),
     WAITING_ACCOUNT("waits for its turn", false),
     WAITING_LIMIT("waits for its limit to reset", false),

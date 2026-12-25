@@ -12,6 +12,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **The `lanes` command**: runs a plan's phases on their own, several lanes at once, each phase on the Claude account with
   the most room. It also opens free sessions to talk to, which go on under another account when started again. `lanes`
   shows what runs and what waits for an answer; `stop` ends a lane after its phase. Nothing of it is on the phone yet.
+- **`lanes answer` allows or refuses what Claude asks permission for**, and answers its question menus, with no need to open
+  its terminal. A command a hook flagged as risky is looked at by a second Claude first, which allows it only when nothing
+  would be lost.
 
 ### Changed
 

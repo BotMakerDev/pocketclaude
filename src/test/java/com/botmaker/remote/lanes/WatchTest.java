@@ -5,6 +5,9 @@ package com.botmaker.remote.lanes;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+import java.util.Optional;
+
 import com.botmaker.remote.lanes.Watch.Action;
 import com.botmaker.remote.lanes.Watch.Signals;
 import com.botmaker.remote.lanes.Watch.Step;
@@ -25,6 +28,7 @@ class WatchTest {
         long failure;
         String kind = "";
         long notice;
+        Optional<Request> request = Optional.empty();
         long question;
         long done;
         long limitEnds;
@@ -33,8 +37,8 @@ class WatchTest {
         boolean watched;
 
         Signals signals() {
-            return new Signals(1, started, prompt, userTyped, stop, busy, failure, kind, notice, "may it?", question,
-                    "Which?", done, limitEnds, nudged, continued, watched);
+            return new Signals(1, started, prompt, userTyped, stop, busy, failure, kind, notice, "may it?", request,
+                    question, "Which?", done, limitEnds, nudged, continued, watched);
         }
 
         void is(long now, LaneState state, Action action) {
@@ -71,11 +75,22 @@ class WatchTest {
     }
 
     @Test
-    void aPermissionEndsWithTheTurn() {
+    void aDialogOfTheTerminalEndsWithTheTurn() {
         seen.notice = 30;
-        seen.is(40, LaneState.PERMISSION, Action.NONE);
+        seen.is(40, LaneState.LOOK, Action.NONE);
         seen.stop = 50;
         seen.is(60, LaneState.WORKING, Action.NONE);
+    }
+
+    @Test
+    void aRequestIsShownForAsLongAsItIsOpen() {
+        seen.request = Optional.of(new Request(1, "Bash", "git clean -fd", "", List.of(), false, 30));
+        seen.stop = 50;   // a subagent asks, after the turn that started it
+        seen.is(60, LaneState.PERMISSION, Action.NONE);
+        seen.freeIs(true, LaneState.PERMISSION, Action.NONE);
+        seen.request = Optional.of(new Request(1, Request.MENU_TOOL, "",
+                "", List.of(new Request.Menu("Which?", List.of(), false)), false, 30));
+        seen.freeIs(false, LaneState.ASKING, Action.NONE);
     }
 
     @Test
@@ -101,10 +116,10 @@ class WatchTest {
     }
 
     @Test
-    void aPermissionComesBeforeAQuestion() {
+    void aDialogComesBeforeAQuestion() {
         seen.question = 30;
         seen.notice = 40;
-        seen.is(50, LaneState.PERMISSION, Action.NONE);
+        seen.is(50, LaneState.LOOK, Action.NONE);
     }
 
     @Test

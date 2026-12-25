@@ -3,6 +3,8 @@
 
 package com.botmaker.remote.lanes;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -34,6 +36,7 @@ public final class LanesMain {
             lanes start <n|all>         start a lane, or go on where it stopped
             lanes open <n>              show it here; Ctrl-b then d leaves it running
             lanes answer <n> <answer>   answer its question, by number or in words
+            lanes answer <n> yes        allow the command it waits with; no "why" refuses it
             lanes stop <n|all>          stop smoothly: a lane after its phase, a session after its turn
             lanes kill <n>              stop now; shows uncommitted files and asks first
             lanes log <n>               what it did so far
@@ -131,6 +134,7 @@ public final class LanesMain {
             case "accounts" -> accounts();
             case "ask" -> ask(given);
             case "done" -> done(given);
+            case "permission" -> permission(given);
             case "run" -> {
                 new Runner(files, lane(given).number()).run();
                 yield 0;
@@ -173,7 +177,16 @@ public final class LanesMain {
         StringBuilder text = new StringBuilder("  " + lane.label() + " " + run.state().displayName());
         if (!run.detail().isEmpty()) text.append(": ").append(run.detail());
         text.append('\n');
-        if (run.state() == LaneState.ASKING) {
+        List<Request> requests = open(n);
+        files.shown(n, requests.isEmpty() ? files.question(n).map(Question::asked).orElse(0L)
+                : requests.getFirst().asked());
+        if (!requests.isEmpty()) {
+            for (Request request : requests) text.append(whole(request));
+            boolean menu = requests.getFirst().menu();
+            text.append("      lanes answer ").append(n).append(menu ? " 1".repeat(requests.getFirst().menus().size())
+                    : " yes     or: lanes answer " + n + " no \"why\"");
+            text.append(requests.size() > 1 ? "     (answers the first)\n" : "\n");
+        } else if (run.state() == LaneState.ASKING) {
             List<String> options = files.question(n).map(Question::options).orElse(List.of());
             for (int i = 0; i < options.size(); i++) {
                 text.append("      ").append(i + 1).append(". ").append(options.get(i)).append('\n');
@@ -181,6 +194,25 @@ public final class LanesMain {
             text.append("      lanes answer ").append(n).append(options.isEmpty() ? " \"...\"" : " 1").append('\n');
         } else {
             text.append("      lanes ").append(run.state().over() ? "start " : "open ").append(n).append('\n');
+        }
+        return text.toString();
+    }
+
+    /** The requests the user can answer; one the reviewer looks at is not theirs yet. */
+    private List<Request> open(int lane) throws IOException {
+        return files.requests(lane).stream().filter(r -> !r.reviewing()).toList();
+    }
+
+    /** All of a request: nobody should allow what they were shown a part of. */
+    private static String whole(Request request) {
+        StringBuilder text = new StringBuilder();
+        if (!request.menu()) text.append("      > ").append(request.text().strip().replace("\n", "\n      > ")).append('\n');
+        if (!request.why().isEmpty()) text.append("      because ").append(request.why()).append('\n');
+        for (Request.Menu menu : request.menus()) {
+            text.append("      ").append(menu.question()).append(menu.several() ? " (several: 1,2)" : "").append('\n');
+            for (int i = 0; i < menu.options().size(); i++) {
+                text.append("        ").append(i + 1).append(". ").append(menu.options().get(i)).append('\n');
+            }
         }
         return text.toString();
     }
@@ -345,23 +377,58 @@ public final class LanesMain {
             if (!lane.free() && lane.next().isEmpty()) throw new Refused(lane.label() + " has no phase left");
             files.askStop(n, false);
             files.save(n, new Run(LaneState.WORKING, "", "", System.currentTimeMillis(), 0, "starting"));
-            String self = System.getenv("LANES_COMMAND");
-            LaneTmux.start(n, lane.dir(), List.of(self == null ? "lanes" : self, "run", String.valueOf(n)));
+            LaneTmux.start(n, lane.dir(), List.of(self(), "run", String.valueOf(n)));
             return n;
         });
     }
 
+    /** The command that runs this program again. */
+    static String self() {
+        String self = System.getenv("LANES_COMMAND");
+        return self == null ? "lanes" : self;
+    }
+
+    /** Claude's hook, with its input on stdin: waits for the reply to one dialog and prints it. */
+    private int permission(Arguments given) throws Refused, IOException, InterruptedException {
+        new PermissionHook(files, lane(given)).run(new ObjectMapper().readTree(System.in));
+        return 0;
+    }
+
+    /** Refuses an answer meant for something else: what the user read may be over, and another request in its place. */
+    private void mustBeShown(Lane lane, long asked) throws Refused, IOException {
+        if (files.shown(lane.number()) != asked) {
+            throw new Refused("something you have not seen waits there: look at `lanes` first");
+        }
+    }
+
     private int answer(Arguments given) throws Refused, IOException {
+        if (System.getenv("CLAUDECODE") != null) {
+            throw new Refused("an answer is the user's: they give it in a terminal of their own");
+        }
         Lane lane = running(given);
+        List<String> typed = given.words().subList(1, given.words().size());
+        String words = String.join(" ", typed);
+        if (words.isBlank()) throw new IllegalArgumentException("the answer is missing");
+        List<Request> requests = files.requests(lane.number());
+        Optional<Request> open = requests.stream().filter(r -> !r.reviewing()).findFirst();
+        if (open.isPresent()) {
+            Request request = open.get();
+            mustBeShown(lane, request.asked());
+            Request.Reply reply = request.reply(typed);
+            files.reply(lane.number(), request.process(), reply);
+            // Sent, not done: the terminal may have answered it just before.
+            System.out.println(request.menu() ? "sent: " + String.join("; ", reply.answers())
+                    : "sent: " + (reply.allow() ? "yes" : "no") + " to " + request.summary());
+            return 0;
+        }
         Question question = files.question(lane.number())
                 .orElseThrow(() -> new Refused(lane.label() + " has no open question"));
-        if (files.run(lane.number()).state() == LaneState.PERMISSION || files.at(lane.number(), Signal.NOTICE)
+        if (!requests.isEmpty() || files.at(lane.number(), Signal.NOTICE)
                 > Math.max(files.at(lane.number(), Signal.PROMPT), files.at(lane.number(), Signal.STOP))) {
-            throw new Refused("it waits for a permission first, which your answer would give: `lanes open "
+            throw new Refused("a dialog of its own is open, which your answer would go to: `lanes open "
                     + lane.number() + "`");
         }
-        String words = String.join(" ", given.words().subList(1, given.words().size()));
-        if (words.isBlank()) throw new IllegalArgumentException("the answer is missing");
+        mustBeShown(lane, question.asked());
         String text = question.answer(words);
         if (!LaneTmux.type(lane.number(), text)) throw new Refused("tmux did not take the answer; `lanes open "
                 + lane.number() + "`");

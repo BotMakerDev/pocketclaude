@@ -6,7 +6,7 @@ package com.botmaker.remote.lanes;
 import java.util.Map;
 
 /**
- * The user's limits, from {@code ~/.config/botmaker/lanes.json}; a value left out keeps its default.
+ * The user's choices, from {@code ~/.config/botmaker/lanes.json}; a value left out keeps its default.
  *
  * @param maxLanes       how many lanes run at once
  * @param fiveHour       percent of an account's five hours past which no phase starts on it
@@ -14,9 +14,10 @@ import java.util.Map;
  * @param useActiveLogin whether lanes may use the account that is the default login. A later {@code cswap switch}
  *                       takes that login from under them, so it is off, which also leaves the user an account
  * @param accounts       {@code fiveHour} for one slot, in place of the one above
+ * @param reviewer       the model that looks at a flagged command before the user is asked; empty for none
  */
 public record Settings(Integer maxLanes, Integer fiveHour, Integer sevenDay, Boolean useActiveLogin,
-                       Map<String, Integer> accounts) {
+                       Map<String, Integer> accounts, String reviewer) {
 
     public Settings {
         if (maxLanes == null) maxLanes = 3;
@@ -24,9 +25,10 @@ public record Settings(Integer maxLanes, Integer fiveHour, Integer sevenDay, Boo
         if (sevenDay == null) sevenDay = 90;
         if (useActiveLogin == null) useActiveLogin = false;
         accounts = accounts == null ? Map.of() : Map.copyOf(accounts);
+        if (reviewer == null) reviewer = "sonnet";
     }
 
-    static final Settings DEFAULTS = new Settings(null, null, null, null, null);
+    static final Settings DEFAULTS = new Settings(null, null, null, null, null, null);
 
     int fiveHourOf(String slot) {
         return accounts.getOrDefault(slot, fiveHour);

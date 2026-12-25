@@ -12,7 +12,7 @@ set -eu
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 jar="${1:-$(ls -1t "$here"/../target/pocketclaude-*-all.jar | head -1)}"
 command -v jq >/dev/null && command -v tmux >/dev/null || { echo "lanes-test: jq and tmux are needed" >&2; exit 1; }
-unset TMUX TMUX_PANE LANES_COMMAND
+unset TMUX TMUX_PANE LANES_COMMAND CLAUDECODE   # the last: an assistant may run this, and only a user may answer
 
 work="$(mktemp -d)"
 mkdir -p "$work/bin" "$work/sockets" "$work/project" "$work/state" "$work/config"
@@ -30,8 +30,15 @@ if [ "$1" = list ]; then
     {"number":3,"active":false,"usageStatus":"ok","usage":{"fiveHour":{"pct":10},"sevenDay":{"pct":5}}}]}'
   exit
 fi
-echo "$*" | tr '\n' ' ' >> "$FAKE/runs"; echo >> "$FAKE/runs"
 [ -z "${ANTHROPIC_API_KEY:-}" ] || echo "key" >> "$FAKE/leaks"
+case " $* " in *" -p "*)   # the reviewer
+  echo "Launching"
+  case "$*" in *"git stash drop"*) safe=true ;; *) safe=false ;; esac
+  echo "{\"is_error\":false,\"structured_output\":{\"safe\":$safe,\"why\":\"files are lost\"}}"
+  echo "$*" | grep -oE 'git (stash drop|clean -fd|push)' | head -1 >> "$FAKE/reviews"
+  exit ;;
+esac
+echo "$*" | tr '\n' ' ' >> "$FAKE/runs"; echo >> "$FAKE/runs"
 prompt=""; previous=""
 for argument in "$@"; do
   [ "$previous" = --settings ] && settings="$argument"
@@ -42,12 +49,24 @@ fire() {   # fire <event> <json>
     printf '%s' "$2" | sh -c "$hook"
   done
 }
+flag() {   # flag <command> <only the user>: the guard's note, then Claude's request; its decision goes to $FAKE/decided
+  jq -nc --arg c "$1" --argjson f "$2" '{command: $c, why: "it can lose work", final: $f}' >> "$HARNESS_ASKED"
+  fire PermissionRequest "$(call "rtk $1")" > "$FAKE/decided.new"
+  mv "$FAKE/decided.new" "$FAKE/decided"
+}
+call() { jq -nc --arg c "$1" --arg d "$PWD" '{tool_name: "Bash", tool_input: {command: $c}, cwd: $d}'; }
 turn() {
   fire UserPromptSubmit "$(jq -n --arg p "$1" '{session_id: "talk-1", source: "user", prompt: $p}')"
   sleep 1
   case "$1" in
     *"only this one: 1 "*) mkdir -p .handoff; echo note > .handoff/lane-1.md; lanes done 1 "first works" ;;
     *"only this one: 2 "*) lanes done 1 "too early" 2>> "$FAKE/refused"; lanes ask 1 "Which one?" --option red --option blue ;;
+    drop) flag "git stash drop" false ;;
+    clean) flag "git clean -fd" false ;;
+    push) flag "git push origin :x" true ;;
+    there) flag "git clean -fdx" true & sleep 4; fire PostToolUse "$(call "rtk git clean -fdx")"; wait ;;
+    menu) fire PermissionRequest '{"tool_name": "AskUserQuestion", "tool_input": {"questions":
+            [{"question": "Colour?", "options": [{"label": "Red"}, {"label": "Blue"}]}]}}' > "$FAKE/decided" ;;
     red|blue) echo "$1" > "$FAKE/answer"; echo note > .handoff/lane-1.md; lanes done 1 "second works" ;;
   esac
   sleep 0.1
@@ -107,6 +126,41 @@ shows "Session 2 (project): stopped"
 lanes start 2 >/dev/null
 shows "Session 2 (project): your turn, account 1"
 grep -q -- '--resume talk-1' "$work/runs" || fail "the conversation was not gone on with"
+
+# What needs a yes: the reviewer first where it may, then the user, from anywhere.
+says() { tmux -L lanes send-keys -t =lane-2: "$1" Enter; }
+decided() {   # decided <jq filter> <value>: what Claude was told
+  for _ in $(seq 20); do [ -s "$work/decided" ] && break; sleep 0.5; done
+  got="$(jq -r ".hookSpecificOutput.decision$1" "$work/decided")"
+  [ "$got" = "$2" ] || fail "expected '$2', Claude was told '$got'"
+  echo "ok   Claude was told: $2"
+  rm "$work/decided"
+}
+says drop
+decided .behavior allow
+says clean
+shows "because it can lose work (reviewer: files are lost)"
+refuses "answer yes, or no and why" lanes answer 2 1
+refuses "an answer is the user's" env CLAUDECODE=1 lanes answer 2 yes
+echo 1 > "$work/state/botmaker/lanes/2/shown.json"
+refuses "you have not seen" lanes answer 2 yes
+lanes >/dev/null
+lanes answer 2 no "keep them" >/dev/null
+decided .message "The user said no: keep them"
+says push
+shows "Session 2 waits for your yes: rtk git push origin :x"
+lanes answer 2 yes >/dev/null
+decided .behavior allow
+[ "$(paste -sd, "$work/reviews")" = "git stash drop,git clean -fd" ] || fail "reviewed: $(cat "$work/reviews")"
+says menu
+shows "Session 2 asks you: Colour?"
+lanes answer 2 2 >/dev/null
+decided '.updatedInput.answers["Colour?"]' Blue
+says there
+shows "waits for your yes: rtk git clean -fdx"
+shows "Session 2 (project): your turn"
+[ ! -s "$work/decided" ] || fail "a request answered in the terminal was answered twice"
+if ls "$work"/state/botmaker/lanes/2/{request,reply,ran}-* 2>/dev/null; then fail "requests that are over were kept"; fi
 
 # Ended from outside, and by hand.
 tmux -L lanes kill-session -t =lane-2

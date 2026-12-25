@@ -109,6 +109,11 @@ one service. It is a **user** unit and the package enables nothing: this program
 - **The loop decides nothing about the work**: it answers no question, never starts a half-done phase again by itself, and
   types nothing into a free session but `/exit`, once asked. What the signals mean is `Watch`, which is pure
   (`WatchTest`). Claude's hooks reach a lane through `--settings`; nothing in `~/.claude` changes.
+- **A yes is the user's, or the reviewer's on a command that can only lose local work** (2026-12-25). `PermissionHook` waits
+  beside Claude's own dialog, and the first answer counts. It never waits in `PreToolUse`: that hides the dialog. Only the
+  guard's note (`Flagged`) sends a command to `Reviewer`, and only one plain git command on the session's own folder, which
+  is all its facts cover; one with no note, or a `final` one, goes to the user. Whatever is not a clear verdict is a no.
+  `lanes answer` replies only to what `lanes` last showed, and never from inside a Claude session.
 - **No API key and no account address in a lane**: `Runner.isNotTheSessions` drops the key, and an account is its slot.
   `tools/lanes-test.sh` runs the whole with a real tmux and a fake `cswap`; run it after any change there.
 

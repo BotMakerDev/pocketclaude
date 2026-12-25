@@ -4,6 +4,7 @@
 package com.botmaker.remote.lanes;
 
 import java.time.Duration;
+import java.util.Optional;
 
 /** What a session's signals mean: the lane's state, and what the loop does about it. Reads no file and no clock. */
 final class Watch {
@@ -21,7 +22,9 @@ final class Watch {
     /**
      * The signals, each with the time it was left (0 for never), in epoch milliseconds.
      *
-     * @param stopBusy  the turn ended with work in the background, which will wake the session
+     * @param notice    when Claude last said that a dialog waits in the terminal; 0 while a request is open, which says more
+     * @param request   what the user can allow or answer from anywhere
+     * @param stopBusy the turn ended with work in the background, which will wake the session
      * @param userTyped when the user last sent a prompt; a prompt Claude Code makes itself does not count
      * @param question  when the open question was asked; 0 for none
      * @param limitEnds when the account has room again, for a turn that failed on its limit
@@ -30,8 +33,8 @@ final class Watch {
      * @param watched   somebody has the lane open, and may be typing
      */
     record Signals(long phaseStarted, long started, long prompt, long userTyped, long stop, boolean stopBusy,
-                   long failure, String failureKind, long notice, String noticeText, long question,
-                   String questionText, long done, long limitEnds, long nudged, long continued,
+                   long failure, String failureKind, long notice, String noticeText,
+                   Optional<Request> request, long question, String questionText, long done, long limitEnds, long nudged, long continued,
                    boolean watched) {
     }
 
@@ -50,8 +53,9 @@ final class Watch {
                     : Step.of(LaneState.LOOK, "Claude has not started. A folder new to it asks for your trust first");
         }
         long turn = Math.max(s.prompt(), s.started());
-        // Before the question: an answer typed now would go to the permission's own menu.
-        if (s.notice() > Math.max(turn, s.stop())) return Step.of(LaneState.PERMISSION, s.noticeText());
+        // Before the question: an answer typed now would go to the dialog's own menu.
+        if (s.request().isPresent()) return asks(s.request().get());
+        if (s.notice() > Math.max(turn, s.stop())) return Step.of(LaneState.LOOK, s.noticeText());
         if (s.question() > 0) {
             return s.userTyped() > s.question()
                     ? new Step(LaneState.WORKING, 0, "", Action.CLOSE_QUESTION)
@@ -76,10 +80,11 @@ final class Watch {
      */
     static Step free(Signals s, boolean stopAsked) {
         if (s.started() == 0) return Step.of(LaneState.WORKING, "starting");
+        if (s.request().isPresent()) return asks(s.request().get());
         long over = Math.max(s.stop(), s.failure());
         boolean turn = s.prompt() > Math.max(over, s.started());
         if (s.notice() > Math.max(over, Math.max(s.prompt(), s.started()))) {
-            return Step.of(LaneState.PERMISSION, s.noticeText());
+            return Step.of(LaneState.LOOK, s.noticeText());
         }
         if (turn) return Step.of(LaneState.WORKING, "");
         boolean busy = s.stopBusy() && s.stop() > s.started();
@@ -92,6 +97,10 @@ final class Watch {
                     : Step.of(LaneState.YOUR_TURN, "Claude stopped on an error: " + s.failureKind());
         }
         return Step.of(LaneState.YOUR_TURN, busy ? "something still runs in the background" : "");
+    }
+
+    private static Step asks(Request request) {
+        return Step.of(request.menu() ? LaneState.ASKING : LaneState.PERMISSION, request.summary());
     }
 
     /**

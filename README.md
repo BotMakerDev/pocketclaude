@@ -168,6 +168,7 @@ lanes add plan.md --phases 1-4     # a lane: these phases, one after the other
 lanes start 2                      # it works alone, a new session for each phase
 lanes                              # what runs, and what needs you
 lanes answer 2 1                   # its question's first option; words work too
+lanes answer 2 yes                 # allow the command it waits with; `no "why"` refuses it
 lanes stop 2                       # smoothly: a lane after its phase, a session after its turn
 ```
 
@@ -180,6 +181,11 @@ before it decides, and `(after 1)` makes it wait for phase 1, in whatever lane t
   `{"maxLanes": 3, "fiveHour": 80, "sevenDay": 90, "useActiveLogin": false, "accounts": {"3": 50}}`.
 - **What a lane may do.** It runs in Claude Code's `auto` permission mode, and is told to commit, merge and push on its
   own. It is told to ask before a force push, a release, or deleting outside the project: an instruction, not a lock.
+- **What needs your yes.** Whatever Claude asks permission for shows in `lanes`, whole, and `lanes answer` replies; the
+  dialog in its terminal works too. A `PreToolUse` hook of yours can ask for risky commands. If it also adds them to the
+  file `$HARNESS_ASKED`, as lines of `{"command": "…", "why": "…", "final": false}`, a second Claude with no tools looks first
+  at each that is one git command on the session's own folder, on the lane's account. It allows one only when git shows that nothing would be lost. `"final": true` always
+  waits for you. `"reviewer"` in `lanes.json` names its model (`"sonnet"`); `""` turns it off.
 - **How a phase ends.** The session must write a handoff note (`.handoff/lane-2.md`), and pass `--check "command"` if the
   lane has one. A phase that ends without that shows as interrupted, and is never started again by itself.
 - **Closing.** Closing the terminal ends nothing. A reboot does: `lanes start` goes on, a session with its conversation.

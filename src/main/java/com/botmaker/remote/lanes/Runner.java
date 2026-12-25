@@ -248,6 +248,8 @@ final class Runner {
         command.addAll(arguments);
         ProcessBuilder builder = new ProcessBuilder(command).directory(Path.of(lane.dir()).toFile()).inheritIO();
         builder.environment().keySet().removeIf(Runner::isNotTheSessions);
+        files.clearRequests(number);
+        builder.environment().put("HARNESS_ASKED", files.flaggedFile(number).toString());
         Process claude = builder.start();
         try {
             return watch(lane, claude, run);
@@ -319,11 +321,12 @@ final class Runner {
         long prompted = files.at(number, Signal.PROMPT);
         JsonNode notice = files.input(number, Signal.NOTICE);
         Optional<Question> question = files.question(number);
+        List<Request> requests = files.requests(number);
         return new Signals(run.since(), files.at(number, Signal.STARTED), prompted, byUser(prompt) ? prompted : 0,
                 Watch.stopped(prompted, files.at(number, Signal.STOP), failure, files.at(number, Signal.IDLE)),
                 !stop.path("background_tasks").isEmpty() || !stop.path("session_crons").isEmpty(),
-                failure, kind, files.at(number, Signal.NOTICE),
-                notice.path("message").asText(notice.has("tool_name") ? "it asks a question" : ""),
+                failure, kind, requests.isEmpty() ? files.at(number, Signal.NOTICE) : 0,
+                notice.path("message").asText(""), requests.stream().filter(r -> !r.reviewing()).findFirst(),
                 question.map(Question::asked).orElse(0L), question.map(Question::text).orElse(""),
                 files.done(number).map(Done::at).orElse(0L), limitEnds, nudged, continued,
                 LaneTmux.watched(number));

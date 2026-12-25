@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.nio.channels.FileChannel;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -17,6 +18,7 @@ import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -128,6 +130,92 @@ public final class LaneFiles {
 
     void save(int lane, Done done) throws IOException {
         write(path(lane, Signal.DONE), done);
+    }
+
+    /** What Claude waits for a yes or an answer to, the oldest first; one whose hook has ended is not there any more. */
+    List<Request> requests(int lane) throws IOException {
+        List<Request> open = new ArrayList<>();
+        for (Path file : inside(lane, "request-*.json")) read(file, Request.class).ifPresent(open::add);
+        return open.stream().filter(r -> ProcessHandle.of(r.process()).isPresent())
+                .sorted(Comparator.comparingLong(Request::asked)).toList();
+    }
+
+    void save(int lane, Request request) throws IOException {
+        write(dir(lane).resolve("request-" + request.process() + ".json"), request);
+    }
+
+    /** Forgets a request that is over, the reply to it, and Claude Code's notice of its dialog. */
+    void clearRequest(int lane, long process) throws IOException {
+        Files.deleteIfExists(dir(lane).resolve("request-" + process + ".json"));
+        clearReply(lane, process);
+        clear(lane, Signal.NOTICE);
+        if (requests(lane).isEmpty()) {
+            for (Path ran : inside(lane, "ran-*")) Files.deleteIfExists(ran);
+        }
+    }
+
+    Optional<Request.Reply> reply(int lane, long process) throws IOException {
+        return read(replyFile(lane, process), Request.Reply.class);
+    }
+
+    void reply(int lane, long process, Request.Reply reply) throws IOException {
+        write(replyFile(lane, process), reply);
+    }
+
+    void clearReply(int lane, long process) throws IOException {
+        Files.deleteIfExists(replyFile(lane, process));
+    }
+
+    private Path replyFile(int lane, long process) {
+        return dir(lane).resolve("reply-" + process + ".json");
+    }
+
+    /** Whether the tool call {@code asked} is about has ended since {@code since}; kept only while a request is open. */
+    boolean hasRun(int lane, JsonNode asked, long since) throws IOException {
+        for (Path file : inside(lane, "ran-*.json")) {
+            Optional<JsonNode> ran = read(file, JsonNode.class);
+            // Gone meanwhile, or the same command from before.
+            if (ran.isEmpty() || Files.getLastModifiedTime(file).toMillis() < since) continue;
+            if (Request.same(asked, ran.get())) return true;
+        }
+        return false;
+    }
+
+    /** Which question or request the user was last shown, by when it was asked; 0 for none. */
+    long shown(int lane) throws IOException {
+        return read(dir(lane).resolve("shown.json"), Long.class).orElse(0L);
+    }
+
+    void shown(int lane, long asked) throws IOException {
+        write(dir(lane).resolve("shown.json"), asked);
+    }
+
+    /** Where the user's guard notes the commands it wants a yes for, as lines of JSON. */
+    Path flaggedFile(int lane) {
+        return dir(lane).resolve("flagged.jsonl");
+    }
+
+    List<Flagged> flagged(int lane) throws IOException {
+        List<Flagged> flagged = new ArrayList<>();
+        if (!Files.exists(flaggedFile(lane))) return flagged;
+        for (String line : Files.readAllLines(flaggedFile(lane))) flagged.add(JSON.readValue(line, Flagged.class));
+        return flagged;
+    }
+
+    private List<Path> inside(int lane, String names) throws IOException {
+        List<Path> files = new ArrayList<>();
+        try (DirectoryStream<Path> found = Files.newDirectoryStream(dir(lane), names)) {
+            found.forEach(files::add);
+        } catch (NoSuchFileException e) {
+            return List.of();   // a lane that was removed
+        }
+        return files;
+    }
+
+    /** Forgets what the session before this one left. */
+    void clearRequests(int lane) throws IOException {
+        for (Path file : inside(lane, "{request,reply,ran}-*")) Files.deleteIfExists(file);
+        Files.deleteIfExists(flaggedFile(lane));
     }
 
     Path path(int lane, Signal signal) {

@@ -8,16 +8,20 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import java.nio.file.Path;
+import java.util.List;
 
 import com.botmaker.remote.lanes.LaneFiles.Signal;
 
 /**
  * What {@code claude --settings} is given, on top of the user's own settings: hooks that leave each event as
- * a file, for the loop to read. They are plain shell, since one runs after every tool call.
+ * a file, for the loop to read. They are plain shell, since one runs after every tool call, but for the one that waits
+ * for the user's yes ({@link PermissionHook}).
  */
 final class SessionSettings {
 
     private static final ObjectMapper JSON = new ObjectMapper();
+    /** In seconds. A request that waits longer is answered in the terminal only. */
+    private static final int A_DAY = 86_400;
 
     private SessionSettings() {
     }
@@ -33,22 +37,33 @@ final class SessionSettings {
         hook(hooks, "Notification", "permission_prompt|elicitation_dialog", keep(files.path(lane, Signal.NOTICE)));
         // Esc ends a turn with no Stop: a minute later this is what says so.
         hook(hooks, "Notification", "idle_prompt", keep(files.path(lane, Signal.IDLE)));
-        if (of.free()) hook(hooks, "PreToolUse", "AskUserQuestion", keep(files.path(lane, Signal.NOTICE)));
-        hook(hooks, "PostToolUse", "", "rm -f " + quoted(files.path(lane, Signal.NOTICE)));
+        for (String event : List.of("PostToolUse", "PostToolUseFailure", "SubagentStop")) hook(hooks, event, "", ran(files, lane));
         hook(hooks, "PreCompact", "", "echo >> " + quoted(files.path(lane, Signal.COMPACTIONS)));
-        if (of.free()) return root.toString();
+        hook(hooks, "PermissionRequest", "", quoted(Path.of(LanesMain.self())) + " permission " + lane)
+                .put("timeout", A_DAY);
         ObjectNode permissions = root.putObject("permissions");
+        // The yes is the user's: no session gives it, to itself or to another.
+        ArrayNode denied = permissions.putArray("deny").add("Bash(lanes answer:*)");
+        if (of.free()) return root.toString();
         permissions.putArray("allow").add("Bash(lanes ask:*)").add("Bash(lanes done:*)");
-        // Its dialog waits in the terminal, where nobody looks: a question goes through `lanes ask`.
-        permissions.putArray("deny").add("AskUserQuestion");
+        // A question of a lane may wait for days, longer than a hook does: it goes through `lanes ask`.
+        denied.add("AskUserQuestion");
         return root.toString();
     }
 
-    private static void hook(ObjectNode hooks, String event, String matcher, String command) {
+    /** Keeps which tool call or subagent has ended, only while a request is open: its dialog may have been answered in the terminal. */
+    private static String ran(LaneFiles files, int lane) {
+        String dir = quoted(files.dir(lane));
+        String ran = dir + "/ran-$$";
+        return "rm -f " + quoted(files.path(lane, Signal.NOTICE)) + "; for r in " + dir + "/request-*.json; do "
+                + "[ ! -e \"$r\" ] || { cat > " + ran + ".new && mv -f " + ran + ".new " + ran + ".json; }; break; done";
+    }
+
+    private static ObjectNode hook(ObjectNode hooks, String event, String matcher, String command) {
         ArrayNode groups = hooks.withArray(event);
         ObjectNode group = groups.addObject();
         if (!matcher.isEmpty()) group.put("matcher", matcher);
-        group.putArray("hooks").addObject().put("type", "command").put("command", command);
+        return group.putArray("hooks").addObject().put("type", "command").put("command", command);
     }
 
     /** Keeps the hook's input, whole: moved into place, so the loop never reads half of it. */
