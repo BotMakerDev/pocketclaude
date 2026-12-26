@@ -126,6 +126,11 @@ prompt.
 subscribe to a topic, and start the server with `--ntfy https://ntfy.sh/<topic>` (in the unit:
 `Environment=ARGS=--quiet --ntfy https://ntfy.sh/<topic>`). Every *waiting* event lands as a notification.
 
+**The topic's name is a password.** On ntfy.sh anyone who knows it reads the notifications, which carry Claude's
+message (a command, a file, a project's name), and can send you false ones. Make it long and random, for example
+`openssl rand -hex 16`, and keep it to yourself. ntfy.sh itself sees the text: with your own ntfy server, give its address
+instead.
+
 ## Pairing again
 
 A phone that was wiped, a second phone, or a QR nobody scanned in time — the pairing code is not something

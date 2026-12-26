@@ -29,6 +29,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Jackson is 2.22.4, the version Studio uses.
+- The README says how to choose the name of the ntfy topic: long and random, since whoever knows it reads the messages.
 - The rpm and the deb are built with a fixed version of `nfpm`, checked against its sum.
 
 ### Fixed
