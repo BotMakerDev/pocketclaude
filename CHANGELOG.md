@@ -5,6 +5,12 @@ All notable changes to `pocketclaude` (until 2026-11-27 `botmaker-remote-server`
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this module uses
 [semantic versioning](https://semver.org/). `sluice release` refuses to cut a version with no section here.
 
+## [Unreleased]
+
+### Fixed
+
+- A session whose terminal was killed is always shown as interrupted, and no longer now and then as stopped.
+
 ## [0.5.1] — 2026-12-26
 
 ### Added

@@ -163,6 +163,10 @@ shows "Nothing runs."
 }
 
 session_part() {
+# A killed terminal ends the loop and its Claude together. Here the loop always outlives its Claude, which it does only
+# now and then by itself, so that what it writes last is seen.
+sed -i "s/^set -eu$/&\n[ \"\${1:-}\" != run ] || trap '' HUP/" "$work/bin/lanes"
+grep -q HUP "$work/bin/lanes" || fail "the loop would not outlive its Claude"
 mkdir .handoff
 touch .handoff/lane-1.md   # a removed lane's note keeps its number taken
 # A free session: talked to, stopped smoothly, gone on with.
@@ -204,12 +208,14 @@ if ls "$work"/state/botmaker/lanes/2/{request,reply,ran}-* 2>/dev/null; then fai
 
 # Ended from outside, and by hand.
 tmux -L lanes kill-session -t =lane-2
+sleep 2   # what the loop writes as it ends comes a little later
 shows "Session 2 interrupted: its terminal is gone"
 lanes start 2 >/dev/null
 shows "Session 2 (project): your turn"
 if echo n | lanes kill 2 >/dev/null; then fail "killed without a yes"; fi
 shows "Session 2 (project): your turn"
 echo y | lanes kill 2 >/dev/null
+sleep 2
 shows "Session 2 interrupted: you stopped it"
 lanes remove 2 >/dev/null
 shows "Nothing runs."

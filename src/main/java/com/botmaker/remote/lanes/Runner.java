@@ -278,6 +278,8 @@ final class Runner {
         Run run = files.run(number);
         files.log(number, (talk.isEmpty() && resumed.isEmpty() ? "starts" : "goes on") + " on account " + run.account());
         int exit = claude(lane, run, lane.accounts().isEmpty() && !files.settings().useActiveLogin(), arguments);
+        // Killed with its terminal, whose end is not the user's /exit: the state stays as it was, or as `lanes kill` set it.
+        if (!LaneTmux.alive(number)) return;
         if (exit == 0) end(LaneState.STOPPED, "");
         else end(LaneState.INTERRUPTED, "Claude ended with status " + exit);
     }
